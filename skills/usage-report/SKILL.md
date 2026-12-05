@@ -3,11 +3,12 @@ name: usage-report
 description: Show Claude Code and Antigravity usage per agent, day, project, model, and main-vs-subagent split with an API-equivalent cost using an interactive local HTML dashboard or real-time LIVE server (http://localhost:3847 and ?mini=1 compact strip, dark/light theme, streamgraph, 12-week honeycomb heatmap, CSV export, and summary JSON). Use when the user asks how much Claude Code or Antigravity was used, which day or project was heavy, what it would cost, or for the live/static usage dashboard.
 ---
 
-# Usage Report & Live Monitor (Claude Code + Antigravity)
+# Usage Report & Live Monitor (Claude Code + Antigravity + Codex)
 
 A zero-dependency local tool (nothing uploaded, no prompt/response text read into the report). It streams token usage from:
 - **Claude Code:** `%USERPROFILE%\.claude\projects\**\*.jsonl` (`~/.claude/projects`)
 - **Antigravity:** `%USERPROFILE%\.gemini\antigravity\brain\*\.system_generated\logs\transcript.jsonl` (`~/.gemini/antigravity/brain`)
+- **OpenAI Codex CLI:** `%USERPROFILE%\.codex\sessions\**\*.jsonl` (`~/.codex/sessions`)
 
 ## Modes
 

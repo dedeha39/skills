@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { parseCodexRecords, renderDashboardHtml } from '../scripts/usage-report.mjs';
+
+const require = createRequire(import.meta.url);
+const board = require('../tools/project-brain-board.js');
+
+test('parseCodexRecords parses session_meta, turn_context, and last_token_usage events', () => {
+  const recs = [
+    { timestamp: '2026-12-05T10:15:00.000Z', type: 'session_meta', payload: { cwd: process.cwd() } },
+    { timestamp: '2026-12-05T10:15:01.000Z', type: 'turn_context', payload: { model: 'gpt-5.3-codex', cwd: process.cwd() } },
+    {
+      timestamp: '2026-12-05T10:15:05.000Z',
+      type: 'event_msg',
+      payload: {
+        type: 'token_count',
+        info: {
+          last_token_usage: { input_tokens: 20000, cached_input_tokens: 15000, output_tokens: 1000, reasoning_output_tokens: 200 },
+          total_token_usage: { input_tokens: 20000, cached_input_tokens: 15000, output_tokens: 1000 },
+        },
+      },
+    },
+    // Identical cumulative snapshot should be deduplicated
+    {
+      timestamp: '2026-12-05T10:15:06.000Z',
+      type: 'event_msg',
+      payload: {
+        type: 'token_count',
+        info: {
+          last_token_usage: { input_tokens: 20000, cached_input_tokens: 15000, output_tokens: 1000 },
+          total_token_usage: { input_tokens: 20000, cached_input_tokens: 15000, output_tokens: 1000 },
+        },
+      },
+    },
+  ];
+
+  const res = parseCodexRecords(recs, { fileKey: 'sample.jsonl' });
+  assert.equal(res.calls.length, 1);
+  const r = res.calls[0].row;
+  assert.equal(r.agent, 'Codex');
+  assert.equal(r.model, 'gpt-5.3-codex');
+  assert.equal(r.input, 5000);
+  assert.equal(r.cacheRead, 15000);
+  assert.equal(r.output, 1000);
+  assert.equal(r.priced, true);
+  assert.ok(r.cost > 0);
+  assert.match(r.hour, /^\d{2}$/);
+  assert.equal(res.project, path.basename(process.cwd()));
+});
+
+test('3-tier project-brain-board discovery classifies non-Brain repo as docs and supports .brain.json', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-test-'));
+  try {
+    fs.writeFileSync(path.join(tmp, 'PROJECT-STATUS.md'), '# Project Status\n\nActive milestone: Phase 2.', 'utf8');
+    fs.mkdirSync(path.join(tmp, 'bench'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'bench', 'EVAL.md'), '# Benchmark Eval\nPassed 10/10.', 'utf8');
+
+    assert.equal(board.hasBrainDocs(tmp), false);
+    assert.equal(board.hasAnyMemoryDocs(tmp), true);
+
+    const scanned = board.scanRepo(tmp);
+    assert.equal(scanned.mode, 'docs');
+    assert.ok(scanned.docs.length >= 2);
+    assert.ok(scanned.plan.extra.some((x) => x.file === 'PROJECT-STATUS.md'));
+
+    fs.writeFileSync(path.join(tmp, '.brain.json'), JSON.stringify({ docs: ['bench'] }), 'utf8');
+    const custom = board.scanRepo(tmp);
+    assert.equal(custom.mode, 'brain');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('renderDashboardHtml renders Orbital SVG, 1d button, Codex toggle, and valid inline JS', () => {
+  const html = renderDashboardHtml(
+    {
+      generatedAt: '2026-12-05T14:00:00.000Z',
+      today: '2026-12-05',
+      since7: '2026-11-29',
+      unpriced: [],
+      rows: [{ ag: 'Codex', d: '2026-12-05', p: 'demo', m: 'gpt-5-codex', c: 1, in: 5000, out: 500, cr: 1000, cw: 0, usd: 0.01 }],
+      hourlyToday: [{ ag: 'Codex', h: '14', p: 'demo', m: 'gpt-5-codex', c: 1, in: 5000, out: 500, cr: 1000, cw: 0, usd: 0.01 }],
+      whoRows: [{ ag: 'Codex', d: '2026-12-05', p: 'demo', who: 'Main chat', c: 1, in: 5000, out: 500, cr: 1000, cw: 0, usd: 0.01 }],
+    },
+    { live: true, brain: { repos: [] }, initialView: 'overview' }
+  );
+
+  assert.match(html, /id="orbit-svg"/);
+  assert.match(html, /data-period="1"/);
+  assert.match(html, /data-agent="Codex"/);
+  assert.match(html, /rel="icon" type="image\/svg\+xml"/);
+
+  const m = html.match(/<script>([\s\S]*)<\/script>/);
+  assert.ok(m && m[1]);
+  assert.doesNotThrow(() => new vm.Script(m[1]));
+});

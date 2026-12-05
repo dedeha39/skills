@@ -579,7 +579,7 @@ if (require.main === module) {
         const today = new Date().toLocaleDateString('sv-SE');
         const since7 = new Date(Date.now() - 6 * 864e5).toLocaleDateString('sv-SE');
         html = usageMod.renderDashboardHtml(
-          { generatedAt: new Date().toISOString(), today, since7, unpriced: [], rows: [], whoRows: [] },
+          { generatedAt: new Date().toISOString(), today, since7, unpriced: [], rows: [], hourlyToday: [], whoRows: [] },
           { live: false, brain: { repos: finalRepos }, initialView: 'brain' }
         );
       } else {

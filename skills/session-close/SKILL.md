@@ -23,4 +23,4 @@ Never finish a working session leaving decisions, measurements, or assumptions t
    - Run `node scripts/check-private.js` (if present) and `git status`. Confirm zero leaked private terms, OS usernames, or secrets. Commit clean, themed files (never `--no-verify`).
 7. **Visual board & handoff (optional):**
    - Refresh the offline board when helpful: `node scripts/project-brain-board.js --out .local/project-brain-board.html`.
-   - If switching to a fresh session or model, run `handoff` so the next agent starts cleanly.
+   - Keep full handoffs in `docs/plan/HANDOFF-YYYY-MM-DD.md` (single source of truth) and append a concise 2–3 line `## Handoff` pointer at the bottom of `docs/journal/YYYY-MM-DD.md` (linking the handoff file and next goal, without duplicating the whole handoff).

@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGY_ROOT, CLAUDE_ROOT, collectUsage, renderDashboardHtml } from './usage-report.mjs';
+import { AGY_ROOT, CLAUDE_ROOT, CODEX_ROOT, collectUsage, renderDashboardHtml } from './usage-report.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -134,6 +134,7 @@ function currentFingerprint(projectDirs = {}) {
   const parts = [];
   fingerprintDir(CLAUDE_ROOT, (n) => n.endsWith('.jsonl'), parts);
   fingerprintDir(AGY_ROOT, (n, full) => n === 'transcript.jsonl' && /[\\/]\.system_generated[\\/]logs[\\/]/.test(full), parts);
+  fingerprintDir(CODEX_ROOT, (n) => n.endsWith('.jsonl'), parts);
   fingerprintRepos(parts, projectDirs);
   parts.sort();
   return parts.join('|');
@@ -154,6 +155,7 @@ const emptySummary = {
   today: 0,
   last7Agents: 0,
   antigravity: { total: 0, last7: 0, today: 0, calls: 0 },
+  codex: { total: 0, last7: 0, today: 0, calls: 0 },
   combined: { total: 0, last7: 0, today: 0, calls: 0 },
 };
 const emptyToday = new Date().toLocaleDateString('sv-SE');
@@ -162,8 +164,8 @@ let ready = false;
 let latest = {
   summary: emptySummary,
   projectDirs: {},
-  stats: { daysCount: 0, ccCalls: 0, ccUsd: 0, agyCalls: 0, agyUsd: 0, totalCalls: 0, totalUsd: 0 },
-  payload: { generatedAt: emptySummary.generatedAt, today: emptyToday, since7: emptySince7, unpriced: [], rows: [], whoRows: [] },
+  stats: { daysCount: 0, ccCalls: 0, ccUsd: 0, agyCalls: 0, agyUsd: 0, codexCalls: 0, codexUsd: 0, totalCalls: 0, totalUsd: 0 },
+  payload: { generatedAt: emptySummary.generatedAt, today: emptyToday, since7: emptySince7, unpriced: [], rows: [], hourlyToday: [], whoRows: [] },
 };
 let latestBrain = { repos: collectBrainRepos({}) };
 let lastFingerprint = '';

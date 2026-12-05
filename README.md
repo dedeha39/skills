@@ -1,6 +1,6 @@
 # dedeha39/skills
 
-**Open-source, cross-agent engineering skills and zero-dependency local dashboards for Google Antigravity, Claude Code, Codex, and Cursor.** Includes persistent repository memory (`project-brain`), mandatory end-of-session hygiene (`session-close`), and a real-time token & cost monitor (`usage-report` + `usage-live.mjs`) supporting **both Claude Code and Google Antigravity**.
+**Open-source, cross-agent engineering skills and zero-dependency local dashboards for Google Antigravity, Claude Code, Codex, and Cursor.** Includes persistent repository memory (`project-brain`), mandatory end-of-session hygiene (`session-close`), and the **Living Orbital Brain** monitor (`usage-report` + `usage-live.mjs`) supporting **Claude Code, Google Antigravity, and OpenAI Codex CLI**.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-111111?style=flat-square)](LICENSE)
 [![Skills: 3](https://img.shields.io/badge/Skills-3-111111?style=flat-square)](skills/)
@@ -19,7 +19,7 @@ Each skill has one focused job so contexts stay small and clean, and all three c
 |---|---|---|
 | **[`project-brain`](skills/project-brain/SKILL.md)** | **Memory Schema** | `AGENTS.md`, `GLOSSARY.md`, append-only `journal/`, numbered `decisions/`, `bugs/`, `research/`, `STATUS.md` assumptions, `owner-preferences.md`, privacy pre-commit hook |
 | **[`session-close`](skills/session-close/SKILL.md)** | **Closure Ritual** | End-of-session checklist: appends today's verified outputs, writes ADRs/bugs, updates `STATUS.md` assumptions, runs `check-private.js`, refreshes board + handoff |
-| **[`usage-report`](skills/usage-report/SKILL.md)** | **Usage Telemetry** | Local **Claude Code + Antigravity** cost/token collector, streamgraph & honeycomb heatmap, CSV/`usage-summary.json`, + live SSE Mini Bar (`/?mini=1`) |
+| **[`usage-report`](skills/usage-report/SKILL.md)** | **Orbital Telemetry** | Local **Claude Code + Antigravity + Codex CLI** cost/token collector, **Living Orbital Brain** constellation SVG + 24h `1d` hourly pulse + `12-week` celestial matrix, CSV/`usage-summary.json`, + live SSE Mini Bar (`/?mini=1`) |
 
 ---
 
@@ -57,8 +57,8 @@ npx skills@latest add dedeha39/skills --skill usage-report
 
 ## Local Dashboards & Auto-Start (Zero Dependencies, 100% Offline)
 
-### 1. Unified Command Center LIVE (`usage-live.mjs`) + Self-Healing Watchdog
-Streams token counts (never prompt/response text) from `~/.claude/projects/**/*.jsonl` and `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, combined with watched repos' Project Brain docs:
+### 1. Living Orbital Brain LIVE (`usage-live.mjs`) + Self-Healing Watchdog
+Streams token counts (never prompt/response text) from `~/.claude/projects/**/*.jsonl`, `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, and `~/.codex/sessions/**/*.jsonl`, combined with watched & auto-discovered repos' memory docs:
 
 - **Live Endpoints (one unified SPA, auto-updating every 3s via SSE):**
   - Unified Overview (Telemetry + Project Brain memory): `http://localhost:3847`

@@ -9,7 +9,7 @@ param(
   [string]$Project,
   [string]$Templates,
   [string[]]$Skills,
-  [ValidateSet('Antigravity', 'Claude', 'All')]
+  [ValidateSet('Antigravity', 'Claude', 'Codex', 'All')]
   [string]$Target = 'Antigravity',
   [switch]$InstallScripts,
   [switch]$AutoStart,
@@ -46,6 +46,11 @@ if ($Target -eq 'Antigravity' -or $Target -eq 'All') {
 if ($Target -eq 'Claude' -or $Target -eq 'All') {
   $claudeBase = if ($projectRoot) { Join-Path $projectRoot '.claude' } else { Join-Path $env:USERPROFILE '.claude' }
   Copy-SelectedSkills (Join-Path $claudeBase 'skills')
+}
+
+if ($Target -eq 'Codex' -or $Target -eq 'All') {
+  $codexSkills = if ($projectRoot) { Join-Path $projectRoot '.agents\skills' } else { Join-Path $env:USERPROFILE '.codex\skills' }
+  Copy-SelectedSkills $codexSkills
 }
 
 if ($Templates) {
