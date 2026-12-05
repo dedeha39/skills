@@ -1060,6 +1060,7 @@ byId('cmdk-q').addEventListener('keydown',function(e){
   if(e.key==='ArrowDown'){e.preventDefault();if(cmdkMatches.length){cmdkIdx=(cmdkIdx+1)%cmdkMatches.length;renderCmdk();}}
   else if(e.key==='ArrowUp'){e.preventDefault();if(cmdkMatches.length){cmdkIdx=(cmdkIdx-1+cmdkMatches.length)%cmdkMatches.length;renderCmdk();}}
   else if(e.key==='Enter'&&cmdkMatches[cmdkIdx]){e.preventDefault();var fn=cmdkMatches[cmdkIdx].run;byId('cmdk').close();fn();}
+  else if(e.key==='Escape'){e.preventDefault();byId('cmdk').close();}
 });
 document.addEventListener('keydown',function(e){
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(byId('cmdk').open)byId('cmdk').close();else openCmdk();}
