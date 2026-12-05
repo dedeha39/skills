@@ -11,7 +11,7 @@
 
 ## Tools & Scripts
 
-- [tools/project-brain-board.js](tools/project-brain-board.js): Zero-dependency local HTML dashboard with 3-tier universal memory discovery (`BRAIN` / `DOCS` / `.brain.json`) rendered via `usage-report.mjs` (`--no-usage` omits telemetry)
+- [tools/project-brain-board.js](tools/project-brain-board.js): Zero-dependency local HTML dashboard with 3-tier universal memory discovery (`BRAIN` / `obra/superpowers` `docs/superpowers/*` / `DOCS` / `.brain.json`) rendered via `usage-report.mjs` (`--no-usage` omits telemetry)
 - [scripts/usage-report.mjs](scripts/usage-report.mjs): Streaming log parser & **Living Orbital Brain** dashboard (Orbital constellation SVG + `1d` hourly pulse + `Ctrl+K` palette + Neural Prism logo/favicon) for Claude Code, Antigravity & Codex CLI
 - [scripts/usage-live.mjs](scripts/usage-live.mjs): Real-time SSE server (`/` Orbital Overview, `/usage` Telemetry, `/brain` Memory Explorer, `/?mini=1` compact bar, `/api/health`, `/api/brain`, `/api/data`)
 - [tests/usage-codex.test.mjs](tests/usage-codex.test.mjs): Built-in Node unit tests (`node --test`) verifying Codex JSONL parsing, 3-tier repo discovery, and Orbital HTML JS syntax

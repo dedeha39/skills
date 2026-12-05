@@ -496,6 +496,7 @@ export function renderDashboardHtml(payload, { live = false, brain = null, initi
 .nav-item .n{font:11.5px ${MONO};color:var(--faint)}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--c);box-shadow:0 0 10px var(--c)}
 .brain-tag{font:600 9.5px ${MONO};letter-spacing:.05em;padding:1px 5px;border-radius:5px;background:var(--bluebg);color:var(--blue);flex:none}
+.super-tag{font:600 9.5px ${MONO};letter-spacing:.05em;padding:1px 5px;border-radius:5px;background:var(--amberbg);color:var(--amber);flex:none}
 .docs-tag{font:600 9.5px ${MONO};letter-spacing:.05em;padding:1px 5px;border-radius:5px;background:var(--cyanbg);color:var(--cyan);flex:none}
 .side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--faint);padding:12px 4px 0 8px;border-top:1px solid var(--line)}.foot-text{flex:1;min-width:0}.foot-sep{width:1px;align-self:stretch;margin:4px 0;background:var(--line)}
 .theme{display:grid;place-items:center;width:34px;height:34px;flex:none;border:0;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer}.theme:hover{background:var(--track);color:var(--text)}.theme svg{display:none}.theme[data-choice=system] .i-system,.theme[data-choice=light] .i-light,.theme[data-choice=dark] .i-dark{display:block}
@@ -727,6 +728,7 @@ function mdToHtml(md){
 
 function pickDefaultBrainTab(br){
   if(!br)return;
+  if(br.mode==='superpowers'){state.brainTab='plan';return;}
   if(state.brainTab==='journals'&&(!br.journals||!br.journals.length)){
     if(br.docs&&br.docs.length)state.brainTab='docs';
     else state.brainTab='plan';
@@ -774,7 +776,8 @@ function sidebar(){
     });
   }
 
-  renderBrainGroup('Project Brain',bRepos.filter(function(r){return r.mode!=='docs';}),'BRAIN','brain-tag');
+  renderBrainGroup('Project Brain',bRepos.filter(function(r){return r.mode!=='docs'&&r.mode!=='superpowers';}),'BRAIN','brain-tag');
+  renderBrainGroup('Superpowers',bRepos.filter(function(r){return r.mode==='superpowers';}),'SUPER','super-tag');
   renderBrainGroup('Repo Docs',bRepos.filter(function(r){return r.mode==='docs';}),'DOCS','docs-tag');
 
   var otherUsage=ns.filter(function(n){return !covered[n.toLowerCase()]&&(!pq||n.toLowerCase().indexOf(pq)>=0);});
@@ -886,8 +889,8 @@ function renderOrbital(){
         svg('circle',{cx:px,cy:py,r:pr+9,fill:'none',stroke:'#ffd166','stroke-width':1.8,'stroke-dasharray':'4 3'},g);
       }
       if(pl.brain){
-        var hc=pl.brain.mode==='docs'?'#38bdf8':'#5fe08a';
-        svg('circle',{cx:px,cy:py,r:pr+4.5,fill:'none',stroke:hc,'stroke-width':1.5,'stroke-dasharray':pl.brain.mode==='docs'?'3 2.5':'','stroke-opacity':0.85},g);
+        var hc=pl.brain.mode==='docs'?'#38bdf8':pl.brain.mode==='superpowers'?'#ffd166':'#5fe08a';
+        svg('circle',{cx:px,cy:py,r:pr+4.5,fill:'none',stroke:hc,'stroke-width':1.5,'stroke-dasharray':pl.brain.mode!=='brain'?'3 2.5':'','stroke-opacity':0.85},g);
       }
       svg('circle',{cx:px,cy:py,r:pr,fill:pl.color,'fill-opacity':0.24,stroke:pl.color,'stroke-width':2},g);
       svg('circle',{cx:px,cy:py,r:Math.max(3,pr*0.32),fill:pl.color},g);
@@ -907,7 +910,7 @@ function renderOrbital(){
         var r=svgEl.getBoundingClientRect();
         tip.textContent='';
         tip.append(
-          h('div','tip-date',pl.name+(pl.brain?' ['+(pl.brain.mode==='docs'?'DOCS':'BRAIN')+']':'')),
+          h('div','tip-date',pl.name+(pl.brain?' ['+(pl.brain.mode==='docs'?'DOCS':pl.brain.mode==='superpowers'?'SUPERPOWERS':'BRAIN')+']':'')),
           h('div','tip-value',(pl.usd>0?money(pl.usd):tok(pl.calls)+' calls')+(pl.brain?' · '+(pl.brain.docs?pl.brain.docs.length:0)+' docs':''))
         );
         tip.style.left=(ev.clientX-r.left)+'px';tip.style.top=(ev.clientY-r.top)+'px';tip.hidden=false;
@@ -940,7 +943,7 @@ function renderOrbital(){
     h('div','sub',(state.project?'Selected Orbit':'Workspace Core')+' · '+(state.period===1?'Today (24h)':state.period?'Last '+state.period+'d':'All time')),
     h('div','dos-spend num',allRows.length?money(dosUsd):String(brainRepos().length)+' repos')
   );
-  var tagPill=h('span','pill '+(activeBrain?(activeBrain.mode==='docs'?'cyan':'blue'):state.project?'warn':'ok'),activeBrain?(activeBrain.mode==='docs'?'DOCS':'BRAIN'):state.project?'USAGE':'CORE');
+  var tagPill=h('span','pill '+(activeBrain?(activeBrain.mode==='docs'?'cyan':activeBrain.mode==='superpowers'?'warn':'blue'):state.project?'warn':'ok'),activeBrain?(activeBrain.mode==='docs'?'DOCS':activeBrain.mode==='superpowers'?'SUPERPOWERS':'BRAIN'):state.project?'USAGE':'CORE');
   topRow.append(titleWrap,tagPill);
 
   var splitBase=state.period===1?(state.project?hourlyRows.filter(function(r){return matchProjectRow(r,state.project);}):hourlyRows):unagented;
@@ -974,8 +977,8 @@ function renderOrbital(){
     pills.append(
       h('span','pill cyan','Docs: '+docCnt),
       h('span','pill blue','Journals: '+activeBrain.journals.length),
-      h('span','pill','ADRs: '+activeBrain.decisions.length),
-      h('span','pill '+(activeBrain.status.assumptions.length?'bad':'ok'),'Assumptions: '+activeBrain.status.assumptions.length)
+      h('span','pill','ADRs/Specs: '+activeBrain.decisions.length),
+      (activeBrain.plan&&(activeBrain.plan.openTotal||activeBrain.plan.doneTotal))?h('span','pill warn','Tasks: '+activeBrain.plan.doneTotal+'/'+(activeBrain.plan.openTotal+activeBrain.plan.doneTotal)):h('span','pill '+(activeBrain.status.assumptions.length?'bad':'ok'),'Assumptions: '+activeBrain.status.assumptions.length)
     );
     memBox.append(pills);
     if(activeBrain.status.phase){
@@ -1357,7 +1360,7 @@ function cmdkPool(){
   pool.push({kind:'ACTION',title:'Reset to Core (All projects)',sub:'Clear project filter',run:function(){selectProject('');}});
   pool.push({kind:'ACTION',title:'Toggle Theme',sub:'Cycle cosmic dark / celestial light / system',run:function(){byId('theme').click();}});
   brainRepos().forEach(function(r){
-    pool.push({kind:r.mode==='docs'?'DOCS':'BRAIN',title:r.name,sub:(r.docs?r.docs.length:0)+' doc(s) · Open memory',run:function(){state.project=r.name;state.view='brain';state.selectedId='';pickDefaultBrainTab(r);render();}});
+    pool.push({kind:r.mode==='docs'?'DOCS':r.mode==='superpowers'?'SUPER':'BRAIN',title:r.name,sub:(r.docs?r.docs.length:0)+' doc(s) · Open memory',run:function(){state.project=r.name;state.view='brain';state.selectedId='';pickDefaultBrainTab(r);render();}});
     (r.docs||[]).forEach(function(d){
       pool.push({kind:(d.category||'DOC').toUpperCase(),title:d.title||d.file,sub:r.name+' · '+d.file,run:function(){state.project=r.name;state.view='brain';state.brainTab='docs';state.selectedId=r.name+':'+d.id;render();}});
     });

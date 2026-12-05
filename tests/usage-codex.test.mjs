@@ -99,3 +99,40 @@ test('renderDashboardHtml renders Orbital SVG, 1d button, Codex toggle, and vali
   assert.ok(m && m[1]);
   assert.doesNotThrow(() => new vm.Script(m[1]));
 });
+
+test('Superpowers docs/superpowers specs & plans compatibility classifies mode and counts tasks', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-test-'));
+  try {
+    fs.mkdirSync(path.join(tmp, 'docs', 'superpowers', 'specs'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'docs', 'superpowers', 'plans'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmp, 'docs', 'superpowers', 'specs', '2026-12-05-auth.md'),
+      '# Auth Spec\n\nOAuth flow design.',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(tmp, 'docs', 'superpowers', 'plans', '2026-12-05-auth.md'),
+      '# Auth Plan\n\n- [x] Create schema\n- [ ] Write callback route\n- [ ] Add tests\n',
+      'utf8'
+    );
+
+    assert.equal(board.hasBrainDocs(tmp), false);
+    assert.equal(board.hasSuperpowersDocs(tmp), true);
+    assert.equal(board.hasAnyMemoryDocs(tmp), true);
+
+    const scanned = board.scanRepo(tmp);
+    assert.equal(scanned.mode, 'superpowers');
+    assert.equal(scanned.plan.doneTotal, 1);
+    assert.equal(scanned.plan.openTotal, 2);
+    assert.ok(scanned.decisions.some((d) => d.file === 'docs/superpowers/specs/2026-12-05-auth.md'));
+    assert.ok(scanned.plan.extra.some((p) => p.file === 'docs/superpowers/plans/2026-12-05-auth.md'));
+
+    const html = renderDashboardHtml(
+      { generatedAt: '2026-12-05T14:00:00.000Z', today: '2026-12-05', since7: '2026-11-29', unpriced: [], rows: [], hourlyToday: [], whoRows: [] },
+      { live: false, brain: { repos: [scanned] }, initialView: 'overview' }
+    );
+    assert.match(html, /Superpowers/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

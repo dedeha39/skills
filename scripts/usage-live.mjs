@@ -124,7 +124,7 @@ function fingerprintRepos(parts, projectDirs) {
     } catch {
       // Ignore inaccessible repo root
     }
-    for (const sub of ['docs', 'bench', 'notes', 'adr', 'decisions', 'memory']) {
+    for (const sub of ['docs', 'plans', 'bench', 'notes', 'adr', 'decisions', 'memory']) {
       fingerprintDir(join(repoDir, sub), (n) => /\.md$/i.test(n), parts);
     }
   }

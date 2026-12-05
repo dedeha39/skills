@@ -35,7 +35,7 @@ const SKIP_DIRS = new Set([
   '.claude',
 ]);
 
-const MAX_SCAN_DEPTH = 3;
+const MAX_SCAN_DEPTH = 4;
 const MAX_SCAN_FILES = 80;
 const MAX_FILE_BYTES = 160 * 1024;
 
@@ -119,15 +119,28 @@ function hasBrainDocs(repoDir) {
   );
 }
 
+function hasSuperpowersDocs(repoDir) {
+  if (!repoDir || !fs.existsSync(repoDir)) return false;
+  return (
+    fs.existsSync(path.join(repoDir, 'docs', 'superpowers', 'plans')) ||
+    fs.existsSync(path.join(repoDir, 'docs', 'superpowers', 'specs')) ||
+    fs.existsSync(path.join(repoDir, 'docs', 'plans'))
+  );
+}
+
 function classifyUniversalRel(rel) {
   const norm = rel.replace(/\\/g, '/');
   const base = path.posix.basename(norm);
   const lowBase = base.toLowerCase();
   if (/template/i.test(lowBase) && !/readme/i.test(lowBase)) return null;
-  if (/^(?:.*(?:status|durum|plan|handoff|roadmap|todo|backlog|progress).*)\.md$/i.test(base)) {
+  if (/(?:^|\/)(?:docs\/)?(?:superpowers\/)?plans?\//i.test(norm) || /^(?:.*(?:status|durum|plan|handoff|roadmap|todo|backlog|progress).*)\.md$/i.test(base)) {
     return 'plan';
   }
-  if (/(?:^|\/)(?:adr|adrs|decisions|decide)\//i.test(norm) || /^(?:adr|decision)[-_].*\.md$/i.test(base)) {
+  if (
+    /(?:^|\/)(?:docs\/)?superpowers\/specs?\//i.test(norm) ||
+    /(?:^|\/)(?:adr|adrs|decisions|decide)\//i.test(norm) ||
+    /^(?:adr|decision)[-_].*\.md$/i.test(base)
+  ) {
     return 'decision';
   }
   if (/^(?:changelog|journal).*\.md$/i.test(base) || /(?:^|\/)(?:journal|daily|memory|logs)\//i.test(norm)) {
@@ -214,7 +227,7 @@ function walkUniversalFiles(repoDir, cfg) {
 
 function hasAnyMemoryDocs(repoDir) {
   if (!repoDir || !fs.existsSync(repoDir)) return false;
-  if (hasBrainDocs(repoDir)) return true;
+  if (hasBrainDocs(repoDir) || hasSuperpowersDocs(repoDir)) return true;
   const cfg = readBrainConfig(repoDir);
   if (cfg) return true;
   const candidates = walkUniversalFiles(repoDir, null);
@@ -380,7 +393,7 @@ function readGitMeta(repoDir) {
 function scanRepo(repoDir) {
   const name = path.basename(repoDir.replace(/[\\/]+$/, '')) || 'project';
   const cfg = readBrainConfig(repoDir);
-  const mode = hasBrainDocs(repoDir) || Boolean(cfg) ? 'brain' : 'docs';
+  const mode = hasBrainDocs(repoDir) || Boolean(cfg) ? 'brain' : hasSuperpowersDocs(repoDir) ? 'superpowers' : 'docs';
   const journals = parseJournals(repoDir);
   const decisions = parseDecisions(repoDir);
   const bugs = parseBugs(repoDir);
@@ -431,6 +444,8 @@ function scanRepo(repoDir) {
 
     if (u.category === 'plan') {
       const counts = parseTableOrListCounts(raw);
+      plan.openTotal += counts.open;
+      plan.doneTotal += counts.done;
       plan.extra.push({ id: u.rel, file: u.rel, title, counts, raw });
       if (!status.phase) {
         const firstLine = raw.split(/\r?\n/).find((l) => l.trim() && !/^#/.test(l.trim())) || title;
@@ -599,6 +614,7 @@ module.exports = {
   scanRepo,
   scanRepos,
   hasBrainDocs,
+  hasSuperpowersDocs,
   hasAnyMemoryDocs,
   resolveBrainTargets,
   discoverBrainRepos,
