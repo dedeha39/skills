@@ -53,7 +53,8 @@ function loadWatchedRepos(reposArg) {
     const cfgPath = join(HERE, 'repos.json');
     if (existsSync(cfgPath)) {
       try {
-        const parsed = JSON.parse(readFileSync(cfgPath, 'utf8'));
+        const rawJson = readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, '');
+        const parsed = JSON.parse(rawJson);
         if (Array.isArray(parsed)) {
           for (const item of parsed) {
             if (typeof item === 'string' && item.trim()) rawList.push(resolve(item.trim()));
@@ -148,9 +149,25 @@ function collectBrainSnapshot(usageCollected) {
   };
 }
 
-let latest = await collectUsage();
+const emptySummary = {
+  generatedAt: new Date().toISOString(),
+  total: 0,
+  last7: 0,
+  today: 0,
+  last7Agents: 0,
+  antigravity: { total: 0, last7: 0, today: 0, calls: 0 },
+  combined: { total: 0, last7: 0, today: 0, calls: 0 },
+};
+const emptyToday = new Date().toLocaleDateString('sv-SE');
+const emptySince7 = new Date(Date.now() - 6 * 864e5).toLocaleDateString('sv-SE');
+let ready = false;
+let latest = {
+  summary: emptySummary,
+  stats: { daysCount: 0, ccCalls: 0, ccUsd: 0, agyCalls: 0, agyUsd: 0, totalCalls: 0, totalUsd: 0 },
+  payload: { generatedAt: emptySummary.generatedAt, today: emptyToday, since7: emptySince7, unpriced: [], rows: [], whoRows: [] },
+};
 let latestBrain = collectBrainSnapshot(latest);
-let lastFingerprint = currentFingerprint();
+let lastFingerprint = '';
 const clients = new Set();
 
 function persistSummary(summary) {
@@ -161,18 +178,18 @@ function persistSummary(summary) {
     // Non-fatal if scripts folder is read-only.
   }
 }
-persistSummary(latest.summary);
 
 let refreshing = false;
-async function checkForUpdates() {
+async function refreshUsage({ force = false } = {}) {
   if (refreshing) return;
   const fp = currentFingerprint();
-  if (fp === lastFingerprint) return;
+  if (!force && fp === lastFingerprint) return;
   refreshing = true;
   try {
     lastFingerprint = fp;
     latest = await collectUsage();
     latestBrain = collectBrainSnapshot(latest);
+    ready = true;
     persistSummary(latest.summary);
     const usageMsg = `data: ${JSON.stringify(latest.payload)}\n\n`;
     const brainMsg = `event: brain\ndata: ${JSON.stringify(latestBrain)}\n\n`;
@@ -189,7 +206,7 @@ async function checkForUpdates() {
   }
 }
 
-setInterval(() => void checkForUpdates(), 3000);
+setInterval(() => void refreshUsage(), 3000);
 setInterval(() => {
   for (const res of clients) {
     try {
@@ -222,6 +239,7 @@ const server = createServer((req, res) => {
     res.end(
       JSON.stringify({
         ok: true,
+        ready,
         pid: process.pid,
         port: PORT,
         repos: watchedRepos.length,
@@ -253,4 +271,5 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(
     `AI Usage + Command Center LIVE at http://127.0.0.1:${PORT} (usage: /usage, mini: /?mini=1, repos: ${watchedRepos.length})`
   );
+  void refreshUsage({ force: true });
 });
