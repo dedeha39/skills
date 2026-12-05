@@ -171,3 +171,45 @@ test('scanRepo stops at nested child .git repositories and does not duplicate ch
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('resolveBrainTargets auto-discovers nested child git/Brain repos without leaking into parent', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nested-discover-'));
+  try {
+    fs.mkdirSync(path.join(tmp, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'docs', 'journal'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'docs', 'journal', '2026-12-05.md'), '# Parent Journal\n\nRoot.', 'utf8');
+
+    const childGit = path.join(tmp, 'child-git-app');
+    fs.mkdirSync(path.join(childGit, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(childGit, 'docs', 'plan'), { recursive: true });
+    fs.mkdirSync(path.join(childGit, 'docs', 'journal'), { recursive: true });
+    fs.writeFileSync(path.join(childGit, 'docs', 'plan', 'STATUS.md'), '# Child Git Status\n', 'utf8');
+    fs.writeFileSync(path.join(childGit, 'docs', 'journal', '2026-12-05.md'), '# Child Git Journal\n', 'utf8');
+
+    const childNoGit = path.join(tmp, 'child-nogit-brain');
+    fs.mkdirSync(path.join(childNoGit, 'docs', 'plan'), { recursive: true });
+    fs.mkdirSync(path.join(childNoGit, 'docs', 'journal'), { recursive: true });
+    fs.writeFileSync(path.join(childNoGit, 'docs', 'plan', 'STATUS.md'), '# Child NoGit Status\n', 'utf8');
+    fs.writeFileSync(path.join(childNoGit, 'docs', 'journal', '2026-12-05.md'), '# Child NoGit Journal\n', 'utf8');
+
+    const childPlain = path.join(tmp, 'child-plain-dir');
+    fs.mkdirSync(childPlain, { recursive: true });
+    fs.writeFileSync(path.join(childPlain, 'README.md'), '# Plain Dir\n', 'utf8');
+
+    const targets = board.resolveBrainTargets([tmp], {});
+    assert.equal(targets.length, 3);
+    const resolvedNames = targets.map((t) => path.basename(t.dir)).sort();
+    assert.deepEqual(resolvedNames, ['child-git-app', 'child-nogit-brain', path.basename(tmp)].sort());
+
+    const repos = board.discoverBrainRepos([tmp], {});
+    assert.equal(repos.length, 3);
+    const byName = Object.fromEntries(repos.map((r) => [r.name, r]));
+    assert.equal(byName[path.basename(tmp)].journals.length, 1);
+    assert.equal(byName['child-git-app'].mode, 'brain');
+    assert.equal(byName['child-git-app'].journals.length, 1);
+    assert.equal(byName['child-nogit-brain'].mode, 'brain');
+    assert.equal(byName['child-nogit-brain'].journals.length, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

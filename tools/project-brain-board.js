@@ -188,7 +188,14 @@ function walkUniversalFiles(repoDir, cfg) {
       const full = path.join(dir, e.name);
       if (e.isDirectory()) {
         if (SKIP_DIRS.has(e.name)) continue;
-        if (fs.existsSync(path.join(full, '.git'))) continue;
+        if (
+          fs.existsSync(path.join(full, '.git')) ||
+          hasBrainDocs(full) ||
+          hasSuperpowersDocs(full) ||
+          fs.existsSync(path.join(full, '.brain.json'))
+        ) {
+          continue;
+        }
         walk(full, depth + 1, forcedCat);
       } else if (e.isFile() && /\.md$/i.test(e.name)) {
         addCandidate(full, forcedCat);
@@ -496,6 +503,39 @@ function scanRepos(repoDirs) {
   return (repoDirs || []).map(scanRepo);
 }
 
+function discoverNestedChildRepos(parentDir) {
+  if (!parentDir || !fs.existsSync(parentDir)) return [];
+  const abs = path.resolve(parentDir);
+  const low = abs.toLowerCase();
+  const rootLow = path.parse(abs).root.toLowerCase();
+  const homeLow = path.resolve(os.homedir()).toLowerCase();
+  const desktopLow = path.resolve(os.homedir(), 'Desktop').toLowerCase();
+  if (low === rootLow || low === homeLow || low === desktopLow) return [];
+
+  let entries = [];
+  try {
+    entries = fs.readdirSync(abs, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const found = [];
+  for (const e of entries) {
+    if (!e.isDirectory() || e.isSymbolicLink() || e.name.startsWith('.') || SKIP_DIRS.has(e.name)) continue;
+    const childDir = path.join(abs, e.name);
+    const hasGit = fs.existsSync(path.join(childDir, '.git'));
+    if (
+      (hasGit && hasAnyMemoryDocs(childDir)) ||
+      hasBrainDocs(childDir) ||
+      hasSuperpowersDocs(childDir) ||
+      Boolean(readBrainConfig(childDir))
+    ) {
+      found.push(childDir);
+    }
+  }
+  return found.sort();
+}
+
 function resolveBrainTargets(explicitDirs, projectDirs) {
   const entries = [];
   const byPath = new Map();
@@ -523,6 +563,19 @@ function resolveBrainTargets(explicitDirs, projectDirs) {
         if (!existing.usageKey) existing.usageKey = usageKey;
       } else if (hasAnyMemoryDocs(abs)) {
         const rec = { dir: abs, usageKey };
+        byPath.set(norm, rec);
+        entries.push(rec);
+      }
+    }
+  }
+
+  const rootSeeds = entries.slice();
+  for (const seed of rootSeeds) {
+    for (const childDir of discoverNestedChildRepos(seed.dir)) {
+      const abs = path.resolve(childDir);
+      const norm = abs.toLowerCase();
+      if (!byPath.has(norm)) {
+        const rec = { dir: abs, usageKey: '' };
         byPath.set(norm, rec);
         entries.push(rec);
       }

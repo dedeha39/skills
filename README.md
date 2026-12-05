@@ -82,7 +82,7 @@ Streams token counts (never prompt/response text) from `~/.claude/projects/**/*.
   ```
 
 ### 2. Static Workspace Brain + AI Usage Board (`tools/project-brain-board.js`)
-Generates an offline self-contained **Workspace Brain + AI Usage** HTML dashboard across one or multiple repositories using a **3-tier universal memory discovery engine** (stopping cleanly at nested `.git` child repositories):
+Generates an offline self-contained **Workspace Brain + AI Usage** HTML dashboard across one or multiple repositories using a **3-tier universal memory discovery engine** (stopping cleanly at nested `.git` / Brain child boundaries while auto-discovering direct depth-1 child repositories and sub-project brains independently without manual `repos.json` edits):
 1. **Tier 1 (`BRAIN`):** Structured Project Brain (`docs/journal/`, `docs/decisions/`, `docs/bugs/`, `docs/plan/STATUS.md`).
 2. **Tier 1.5 (`SUPER`, built-in `obra/superpowers` support):** Automatically discovers `docs/superpowers/specs/`, `docs/superpowers/plans/`, and `docs/plans/` with checklist completion counts (`- [x]` / `- [ ]`).
 3. **Tier 2 (`DOCS`, zero-config):** Automatically discovers `AGENTS.md`, `CLAUDE.md`, `*STATUS*`, `*PLAN*`, `*HANDOFF*`, `CHANGELOG.md`, `adr/`, `notes/`, `memory/`, `docs/` in any repo.
