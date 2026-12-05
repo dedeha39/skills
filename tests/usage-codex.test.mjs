@@ -76,7 +76,7 @@ test('3-tier project-brain-board discovery classifies non-Brain repo as docs and
   }
 });
 
-test('renderDashboardHtml renders Orbital SVG, 1d button, Codex toggle, and valid inline JS', () => {
+test('renderDashboardHtml renders Obsidian stream/heat/KPIs, 1d button, Codex toggle, and valid inline JS', () => {
   const html = renderDashboardHtml(
     {
       generatedAt: '2026-12-05T14:00:00.000Z',
@@ -90,7 +90,10 @@ test('renderDashboardHtml renders Orbital SVG, 1d button, Codex toggle, and vali
     { live: true, brain: { repos: [] }, initialView: 'overview' }
   );
 
-  assert.match(html, /id="orbit-svg"/);
+  assert.match(html, /id="stream"/);
+  assert.match(html, /id="heat"/);
+  assert.match(html, /id="kpis"/);
+  assert.doesNotMatch(html, /id="orbit-svg"/);
   assert.match(html, /data-period="1"/);
   assert.match(html, /data-agent="Codex"/);
   assert.match(html, /rel="icon" type="image\/svg\+xml"/);
@@ -132,6 +135,38 @@ test('Superpowers docs/superpowers specs & plans compatibility classifies mode a
       { live: false, brain: { repos: [scanned] }, initialView: 'overview' }
     );
     assert.match(html, /Superpowers/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('scanRepo stops at nested child .git repositories and does not duplicate child journals or decisions', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nested-git-'));
+  try {
+    fs.mkdirSync(path.join(tmp, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'docs', 'journal'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'docs', 'decisions'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'docs', 'journal', '2026-12-05.md'), '# Parent Journal\n\nRoot entry.', 'utf8');
+    fs.writeFileSync(path.join(tmp, 'docs', 'decisions', '0001-parent.md'), '# 0001 Parent ADR\n\n**Status:** Accepted', 'utf8');
+
+    const child = path.join(tmp, 'child-repo');
+    fs.mkdirSync(path.join(child, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(child, 'docs', 'journal'), { recursive: true });
+    fs.mkdirSync(path.join(child, 'docs', 'decisions'), { recursive: true });
+    fs.mkdirSync(path.join(child, 'docs', 'superpowers', 'plans'), { recursive: true });
+    fs.writeFileSync(path.join(child, 'docs', 'journal', '2026-12-05.md'), '# Child Journal\n\nChild entry.', 'utf8');
+    fs.writeFileSync(path.join(child, 'docs', 'decisions', '0001-child.md'), '# 0001 Child ADR\n\n**Status:** Accepted', 'utf8');
+    fs.writeFileSync(path.join(child, 'docs', 'superpowers', 'plans', 'plan.md'), '- [ ] Child task', 'utf8');
+
+    const scanned = board.scanRepo(tmp);
+    assert.equal(scanned.journals.length, 1);
+    assert.equal(scanned.journals[0].file, 'docs/journal/2026-12-05.md');
+    assert.equal(scanned.decisions.length, 1);
+    assert.equal(scanned.decisions[0].file, 'docs/decisions/0001-parent.md');
+    assert.equal(
+      scanned.docs.some((d) => d.file.includes('child-repo')),
+      false
+    );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

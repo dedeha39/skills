@@ -78,7 +78,7 @@ function loadWatchedRepos(reposArg) {
 const { port: PORT, reposArg } = parseCli(process.argv.slice(2));
 const watchedRepos = loadWatchedRepos(reposArg);
 
-function fingerprintDir(dir, matchName, parts = []) {
+function fingerprintDir(dir, matchName, parts = [], skipGitChildren = false) {
   if (!existsSync(dir)) return parts;
   let entries = [];
   try {
@@ -87,6 +87,7 @@ function fingerprintDir(dir, matchName, parts = []) {
     return parts;
   }
   for (const name of entries) {
+    if (name === '.git' || name === 'node_modules') continue;
     const p = join(dir, name);
     let s;
     try {
@@ -95,7 +96,8 @@ function fingerprintDir(dir, matchName, parts = []) {
       continue;
     }
     if (s.isDirectory()) {
-      fingerprintDir(p, matchName, parts);
+      if (skipGitChildren && existsSync(join(p, '.git'))) continue;
+      fingerprintDir(p, matchName, parts, skipGitChildren);
     } else if (matchName(name, p)) {
       parts.push(`${p}:${s.size}:${Math.round(s.mtimeMs)}`);
     }
@@ -110,7 +112,17 @@ function getActiveRepoDirs(projectDirs) {
   return watchedRepos;
 }
 
-function fingerprintRepos(parts, projectDirs) {
+function usageFingerprint() {
+  const parts = [];
+  fingerprintDir(CLAUDE_ROOT, (n) => n.endsWith('.jsonl'), parts);
+  fingerprintDir(AGY_ROOT, (n, full) => n === 'transcript.jsonl' && /[\\/]\.system_generated[\\/]logs[\\/]/.test(full), parts);
+  fingerprintDir(CODEX_ROOT, (n) => n.endsWith('.jsonl'), parts);
+  parts.sort();
+  return parts.join('|');
+}
+
+function brainFingerprint(projectDirs = {}) {
+  const parts = [];
   for (const repoDir of getActiveRepoDirs(projectDirs)) {
     try {
       for (const entry of readdirSync(repoDir, { withFileTypes: true })) {
@@ -125,17 +137,9 @@ function fingerprintRepos(parts, projectDirs) {
       // Ignore inaccessible repo root
     }
     for (const sub of ['docs', 'plans', 'bench', 'notes', 'adr', 'decisions', 'memory']) {
-      fingerprintDir(join(repoDir, sub), (n) => /\.md$/i.test(n), parts);
+      fingerprintDir(join(repoDir, sub), (n) => /\.md$/i.test(n), parts, true);
     }
   }
-}
-
-function currentFingerprint(projectDirs = {}) {
-  const parts = [];
-  fingerprintDir(CLAUDE_ROOT, (n) => n.endsWith('.jsonl'), parts);
-  fingerprintDir(AGY_ROOT, (n, full) => n === 'transcript.jsonl' && /[\\/]\.system_generated[\\/]logs[\\/]/.test(full), parts);
-  fingerprintDir(CODEX_ROOT, (n) => n.endsWith('.jsonl'), parts);
-  fingerprintRepos(parts, projectDirs);
   parts.sort();
   return parts.join('|');
 }
@@ -168,7 +172,8 @@ let latest = {
   payload: { generatedAt: emptySummary.generatedAt, today: emptyToday, since7: emptySince7, unpriced: [], rows: [], hourlyToday: [], whoRows: [] },
 };
 let latestBrain = { repos: collectBrainRepos({}) };
-let lastFingerprint = '';
+let lastUsageFp = '';
+let lastBrainFp = '';
 const clients = new Set();
 
 function persistSummary(summary) {
@@ -183,23 +188,40 @@ function persistSummary(summary) {
 let refreshing = false;
 async function refreshUsage({ force = false } = {}) {
   if (refreshing) return;
-  const fp = currentFingerprint(latest.projectDirs);
-  if (!force && fp === lastFingerprint) return;
+  const uFp = usageFingerprint();
+  const bFp = brainFingerprint(latest.projectDirs);
+  const usageChanged = force || uFp !== lastUsageFp;
+  const brainChanged = !usageChanged && bFp !== lastBrainFp;
+  if (!usageChanged && !brainChanged) return;
   refreshing = true;
   try {
-    latest = await collectUsage();
-    latestBrain = { repos: collectBrainRepos(latest.projectDirs) };
-    lastFingerprint = currentFingerprint(latest.projectDirs);
-    ready = true;
-    persistSummary(latest.summary);
-    const usageMsg = `data: ${JSON.stringify(latest.payload)}\n\n`;
-    const brainMsg = `event: brain\ndata: ${JSON.stringify({ usage: latest.payload, brain: latestBrain })}\n\n`;
-    for (const res of clients) {
-      try {
-        res.write(usageMsg);
-        res.write(brainMsg);
-      } catch {
-        clients.delete(res);
+    if (usageChanged) {
+      latest = await collectUsage();
+      latestBrain = { repos: collectBrainRepos(latest.projectDirs) };
+      lastUsageFp = usageFingerprint();
+      lastBrainFp = brainFingerprint(latest.projectDirs);
+      ready = true;
+      persistSummary(latest.summary);
+      const usageMsg = `data: ${JSON.stringify(latest.payload)}\n\n`;
+      const brainMsg = `event: brain\ndata: ${JSON.stringify({ usage: latest.payload, brain: latestBrain })}\n\n`;
+      for (const res of clients) {
+        try {
+          res.write(usageMsg);
+          res.write(brainMsg);
+        } catch {
+          clients.delete(res);
+        }
+      }
+    } else if (brainChanged) {
+      latestBrain = { repos: collectBrainRepos(latest.projectDirs) };
+      lastBrainFp = brainFingerprint(latest.projectDirs);
+      const brainMsg = `event: brain\ndata: ${JSON.stringify({ brain: latestBrain })}\n\n`;
+      for (const res of clients) {
+        try {
+          res.write(brainMsg);
+        } catch {
+          clients.delete(res);
+        }
       }
     }
   } finally {
@@ -207,7 +229,7 @@ async function refreshUsage({ force = false } = {}) {
   }
 }
 
-setInterval(() => void refreshUsage(), 3000);
+setInterval(() => void refreshUsage(), 1500);
 setInterval(() => {
   for (const res of clients) {
     try {

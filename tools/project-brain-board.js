@@ -188,6 +188,7 @@ function walkUniversalFiles(repoDir, cfg) {
       const full = path.join(dir, e.name);
       if (e.isDirectory()) {
         if (SKIP_DIRS.has(e.name)) continue;
+        if (fs.existsSync(path.join(full, '.git'))) continue;
         walk(full, depth + 1, forcedCat);
       } else if (e.isFile() && /\.md$/i.test(e.name)) {
         addCandidate(full, forcedCat);
