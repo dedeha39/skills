@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-import { parseCodexRecords, renderDashboardHtml } from '../scripts/usage-report.mjs';
+import { createSubprojectTracker, listChildSubprojects, parseCodexRecords, renderDashboardHtml } from '../scripts/usage-report.mjs';
 
 const require = createRequire(import.meta.url);
 const board = require('../tools/project-brain-board.js');
@@ -209,6 +209,45 @@ test('resolveBrainTargets auto-discovers nested child git/Brain repos without le
     assert.equal(byName['child-git-app'].journals.length, 1);
     assert.equal(byName['child-nogit-brain'].mode, 'brain');
     assert.equal(byName['child-nogit-brain'].journals.length, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('createSubprojectTracker attributes dedicated child-app chats while keeping multi-repo chats on parent', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'subproj-track-'));
+  try {
+    const wsName = path.basename(tmp);
+    fs.mkdirSync(path.join(tmp, 'child-a', '.git'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'child-b', '.git'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, '.agents', 'skills'), { recursive: true });
+
+    const childMap = listChildSubprojects(tmp);
+    assert.equal(childMap.size, 2);
+    assert.ok(childMap.has('child-a'));
+    assert.ok(childMap.has('child-b'));
+
+    // Case A: dedicated child chat (even with root docs & .agents skill reads)
+    const dedicated = createSubprojectTracker(tmp, childMap);
+    for (let i = 0; i < 20; i++) dedicated.scan(`Edited C:\\dev\\${wsName}\\child-a\\docs\\spec.md`);
+    for (let i = 0; i < 3; i++) dedicated.scan(`Read C:\\dev\\${wsName}\\docs\\STATUS.md`);
+    for (let i = 0; i < 15; i++) dedicated.scan(`Read C:\\dev\\${wsName}\\.agents\\skills\\app-factory\\SKILL.md`);
+    const resolvedA = dedicated.resolve();
+    assert.ok(resolvedA);
+    assert.equal(resolvedA.name, 'child-a');
+
+    // Case B: multi-repo chat touching both child-a and child-b stays on parent
+    const multi = createSubprojectTracker(tmp, childMap);
+    for (let i = 0; i < 20; i++) multi.scan(`Read C:\\dev\\${wsName}\\child-a\\README.md`);
+    for (let i = 0; i < 15; i++) multi.scan(`Read C:\\dev\\${wsName}\\child-b\\README.md`);
+    for (let i = 0; i < 10; i++) multi.scan(`Read C:\\dev\\${wsName}\\docs\\journal.md`);
+    assert.equal(multi.resolve(), null);
+
+    // Case C: brief mention (< 3 hits) stays on parent
+    const brief = createSubprojectTracker(tmp, childMap);
+    for (let i = 0; i < 2; i++) brief.scan(`See C:\\dev\\${wsName}\\child-a\\README.md`);
+    for (let i = 0; i < 15; i++) brief.scan(`Edit C:\\dev\\${wsName}\\docs\\STATUS.md`);
+    assert.equal(brief.resolve(), null);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

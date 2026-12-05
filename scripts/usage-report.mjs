@@ -7,7 +7,7 @@
 import { createReadStream, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, parse as parsePath, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -103,9 +103,113 @@ function inferAgyProject(convId, text) {
   return { project: `antigravity-${convId.slice(0, 8)}`, dir: null };
 }
 
-export function parseCodexRecords(records, { fileKey = 'codex', existsFn = existsSync } = {}) {
+const SUBPROJECT_IGNORE_SEGMENTS = new Set([
+  '.agents',
+  '.agent',
+  '.claude',
+  '.codex',
+  '.gemini',
+  '.git',
+  'node_modules',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  '.venv',
+  'venv',
+  '__pycache__',
+  'coverage',
+  'target',
+  '.turbo',
+  '.cache',
+]);
+
+export function listChildSubprojects(rootDir, { existsFn = existsSync, readdirFn = readdirSync } = {}) {
+  const map = new Map();
+  if (!rootDir || !existsFn(rootDir)) return map;
+  const abs = resolve(rootDir);
+  const low = abs.toLowerCase();
+  const rootLow = parsePath(abs).root.toLowerCase();
+  const homeLow = resolve(homedir()).toLowerCase();
+  const desktopLow = resolve(homedir(), 'Desktop').toLowerCase();
+  if (low === rootLow || low === homeLow || low === desktopLow) return map;
+
+  let entries = [];
+  try {
+    entries = readdirFn(abs, { withFileTypes: true });
+  } catch {
+    return map;
+  }
+
+  for (const e of entries) {
+    if (!e || !e.isDirectory || !e.isDirectory()) continue;
+    if (typeof e.isSymbolicLink === 'function' && e.isSymbolicLink()) continue;
+    if (e.name.startsWith('.') || SUBPROJECT_IGNORE_SEGMENTS.has(e.name.toLowerCase())) continue;
+    const childDir = join(abs, e.name);
+    if (
+      existsFn(join(childDir, '.git')) ||
+      existsFn(join(childDir, 'docs', 'plan', 'STATUS.md')) ||
+      existsFn(join(childDir, 'docs', 'journal')) ||
+      existsFn(join(childDir, 'docs', 'superpowers')) ||
+      existsFn(join(childDir, '.brain.json'))
+    ) {
+      map.set(e.name.toLowerCase(), { name: e.name, dir: childDir });
+    }
+  }
+  return map;
+}
+
+export function createSubprojectTracker(rootDir, childMap) {
+  if (!rootDir || !childMap || childMap.size === 0) return null;
+  const rootName = basename(rootDir);
+  if (!rootName) return null;
+  const rootLow = rootName.toLowerCase();
+  const escapedRoot = rootName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`${escapedRoot}[\\\\/]+([A-Za-z0-9._-]+)`, 'gi');
+  const subCounts = new Map();
+  let rootWorkHits = 0;
+
+  return {
+    scan(text) {
+      if (typeof text !== 'string') return;
+      if (!text.includes('/') && !text.includes('\\')) return;
+      if (!text.includes(rootName) && !text.toLowerCase().includes(rootLow)) return;
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        const seg = m[1];
+        const low = seg.toLowerCase();
+        if (low.startsWith('.') || SUBPROJECT_IGNORE_SEGMENTS.has(low)) continue;
+        if (childMap.has(low)) {
+          subCounts.set(low, (subCounts.get(low) || 0) + 1);
+        } else {
+          rootWorkHits++;
+        }
+      }
+    },
+    resolve() {
+      let totalSub = 0;
+      let topLow = '';
+      let topCount = 0;
+      for (const [k, cnt] of subCounts.entries()) {
+        totalSub += cnt;
+        if (cnt > topCount) {
+          topCount = cnt;
+          topLow = k;
+        }
+      }
+      if (totalSub < 3 || topCount < 3) return null;
+      if (topCount / totalSub < 0.75) return null;
+      if (topCount / (totalSub + rootWorkHits) < 0.60) return null;
+      return childMap.get(topLow) || null;
+    },
+  };
+}
+
+export function parseCodexRecords(records, { fileKey = 'codex', existsFn = existsSync, readdirFn = readdirSync } = {}) {
   let project = 'codex';
   let projectDir = null;
+  let tracker = null;
   let activeModel = 'gpt-5-codex';
   let prevCumulative = null;
   let lastSig = '';
@@ -120,8 +224,12 @@ export function parseCodexRecords(records, { fileKey = 'codex', existsFn = exist
     if (typeof cwd === 'string' && cwd.trim()) {
       const name = basename(cwd.replace(/[\\/]+$/, ''));
       if (name) project = name;
-      if (!projectDir && existsFn(cwd)) projectDir = cwd;
+      if (!projectDir && existsFn(cwd)) {
+        projectDir = cwd;
+        tracker = createSubprojectTracker(projectDir, listChildSubprojects(projectDir, { existsFn, readdirFn }));
+      }
     }
+    if (tracker) tracker.scan(JSON.stringify(o));
 
     if (typeof p.model === 'string' && p.model.trim()) activeModel = p.model.trim();
     else if (typeof o.model === 'string' && o.model.trim()) activeModel = o.model.trim();
@@ -188,6 +296,15 @@ export function parseCodexRecords(records, { fileKey = 'codex', existsFn = exist
     });
   }
 
+  if (tracker) {
+    const dominant = tracker.resolve();
+    if (dominant) {
+      project = dominant.name;
+      projectDir = dominant.dir;
+      for (const c of calls) c.row.project = dominant.name;
+    }
+  }
+
   return { calls, project, projectDir };
 }
 
@@ -215,21 +332,37 @@ const csvField = (v) => {
 export async function collectUsage() {
   const byCall = new Map();
   const projectDirs = new Map();
+  const childSubCache = new Map();
+  const getChildMap = (dir) => {
+    const k = resolve(dir).toLowerCase();
+    if (!childSubCache.has(k)) childSubCache.set(k, listChildSubprojects(dir));
+    return childSubCache.get(k);
+  };
   let anonymousSeq = 0;
 
   for (const f of walkJsonl(CLAUDE_ROOT)) {
     const project = claudeProjectName(f);
+    let rootDir = null;
+    let tracker = null;
+    const fileCalls = [];
+    const initRoot = (cwd) => {
+      if (!rootDir && typeof cwd === 'string' && existsSync(cwd)) {
+        rootDir = cwd;
+        if (!projectDirs.has(project)) projectDirs.set(project, rootDir);
+        tracker = createSubprojectTracker(rootDir, getChildMap(rootDir));
+      }
+    };
+
     for await (const line of createInterface({ input: createReadStream(f, 'utf8'), crlfDelay: Infinity })) {
-      if (!projectDirs.has(project) && line.includes('"cwd"')) {
+      if (!rootDir && line.includes('"cwd"')) {
         try {
           const pre = JSON.parse(line);
-          if (typeof pre.cwd === 'string' && existsSync(pre.cwd)) {
-            projectDirs.set(project, pre.cwd);
-          }
+          initRoot(pre.cwd);
         } catch {
           // Ignore malformed line
         }
       }
+      if (tracker) tracker.scan(line);
       if (!line.includes('"usage"')) continue;
       let o;
       try {
@@ -237,8 +370,9 @@ export async function collectUsage() {
       } catch {
         continue;
       }
-      if (!projectDirs.has(project) && typeof o.cwd === 'string' && existsSync(o.cwd)) {
-        projectDirs.set(project, o.cwd);
+      if (!rootDir) {
+        initRoot(o.cwd);
+        if (tracker) tracker.scan(line);
       }
       const m = o.message;
       if (!m || !m.usage || !m.model || m.model === '<synthetic>') continue;
@@ -248,9 +382,6 @@ export async function collectUsage() {
       const u = m.usage;
       const outTok = u.output_tokens ?? 0;
       const rawId = m.id && o.requestId ? `${m.id}:${o.requestId}` : (m.id || o.requestId || '');
-      const key = rawId ? `cc|${project}|${rawId}` : `cc|anon:${anonymousSeq++}`;
-      const prev = byCall.get(key);
-      if (prev && prev.output >= outTok) continue;
 
       const c5 = u.cache_creation?.ephemeral_5m_input_tokens ?? 0;
       const c1 = u.cache_creation?.ephemeral_1h_input_tokens ?? 0;
@@ -265,20 +396,36 @@ export async function collectUsage() {
         : 0;
       const dt = new Date(ms);
 
-      byCall.set(key, {
-        agent: 'Claude Code',
-        day: dt.toLocaleDateString('sv-SE'),
-        hour: String(dt.getHours()).padStart(2, '0'),
-        project,
-        model: m.model,
-        input,
-        output: outTok,
-        cacheRead,
-        cacheWrite: cache5m + cache1h,
-        cost,
-        priced: !!p,
-        sidechain: !!o.isSidechain,
+      fileCalls.push({
+        rawId,
+        row: {
+          agent: 'Claude Code',
+          day: dt.toLocaleDateString('sv-SE'),
+          hour: String(dt.getHours()).padStart(2, '0'),
+          project,
+          model: m.model,
+          input,
+          output: outTok,
+          cacheRead,
+          cacheWrite: cache5m + cache1h,
+          cost,
+          priced: !!p,
+          sidechain: !!o.isSidechain,
+        },
       });
+    }
+
+    const dominant = tracker ? tracker.resolve() : null;
+    const finalProject = dominant ? dominant.name : project;
+    if (dominant && !projectDirs.has(finalProject)) {
+      projectDirs.set(finalProject, dominant.dir);
+    }
+    for (const c of fileCalls) {
+      const key = c.rawId ? `cc|${finalProject}|${c.rawId}` : `cc|anon:${anonymousSeq++}`;
+      const prev = byCall.get(key);
+      if (prev && prev.output >= c.row.output) continue;
+      c.row.project = finalProject;
+      byCall.set(key, c.row);
     }
   }
 
@@ -295,7 +442,10 @@ export async function collectUsage() {
       if (!existsSync(logPath)) continue;
 
       let project = `antigravity-${convId.slice(0, 8)}`;
+      let rootDir = null;
+      let tracker = null;
       let inferred = false;
+      const convCalls = [];
 
       for await (const line of createInterface({ input: createReadStream(logPath, 'utf8'), crlfDelay: Infinity })) {
         if (!line.trim()) continue;
@@ -309,12 +459,15 @@ export async function collectUsage() {
           const guess = inferAgyProject(convId, o.content);
           if (!guess.project.startsWith('antigravity-')) {
             project = guess.project;
+            rootDir = guess.dir;
             inferred = true;
-            if (guess.dir && !projectDirs.has(project)) {
-              projectDirs.set(project, guess.dir);
+            if (rootDir) {
+              if (!projectDirs.has(project)) projectDirs.set(project, rootDir);
+              tracker = createSubprojectTracker(rootDir, getChildMap(rootDir));
             }
           }
         }
+        if (tracker) tracker.scan(line);
         if (o.input_tokens == null && o.output_tokens == null) continue;
         const ms = o.created_at ? Date.parse(o.created_at) : NaN;
         if (!Number.isFinite(ms)) continue;
@@ -324,28 +477,41 @@ export async function collectUsage() {
         const output = o.output_tokens ?? 0;
         const cacheRead = o.cache_read_tokens ?? 0;
         const key = o.step_index != null ? `agy|${convId}|${o.step_index}` : `agy|anon:${anonymousSeq++}`;
-        const prev = byCall.get(key);
-        if (prev && prev.output >= output) continue;
 
         const p = priceOf(model);
         const cost = p ? (input * p.in + output * p.out + cacheRead * p.read) / 1e6 : 0;
         const isSub = typeof o.source === 'string' && /subagent/i.test(o.source);
         const dt = new Date(ms);
 
-        byCall.set(key, {
-          agent: 'Antigravity',
-          day: dt.toLocaleDateString('sv-SE'),
-          hour: String(dt.getHours()).padStart(2, '0'),
-          project,
-          model,
-          input,
-          output,
-          cacheRead,
-          cacheWrite: 0,
-          cost,
-          priced: !!p,
-          sidechain: isSub,
+        convCalls.push({
+          key,
+          row: {
+            agent: 'Antigravity',
+            day: dt.toLocaleDateString('sv-SE'),
+            hour: String(dt.getHours()).padStart(2, '0'),
+            project,
+            model,
+            input,
+            output,
+            cacheRead,
+            cacheWrite: 0,
+            cost,
+            priced: !!p,
+            sidechain: isSub,
+          },
         });
+      }
+
+      const dominant = tracker ? tracker.resolve() : null;
+      if (dominant) {
+        project = dominant.name;
+        if (!projectDirs.has(project)) projectDirs.set(project, dominant.dir);
+      }
+      for (const c of convCalls) {
+        const prev = byCall.get(c.key);
+        if (prev && prev.output >= c.row.output) continue;
+        c.row.project = project;
+        byCall.set(c.key, c.row);
       }
     }
   }

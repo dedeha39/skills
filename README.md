@@ -58,7 +58,7 @@ npx skills@latest add dedeha39/skills --skill usage-report
 ## Local Dashboards & Auto-Start (Zero Dependencies, 100% Offline)
 
 ### 1. Workspace Brain + AI Usage LIVE (`usage-live.mjs`) + Self-Healing Watchdog
-Streams token counts (never prompt/response text) from `~/.claude/projects/**/*.jsonl`, `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, and `~/.codex/sessions/**/*.jsonl`, combined with watched & auto-discovered repos' memory docs (fast `<50ms` `event: brain` SSE push on Markdown edits without re-parsing logs):
+Streams token counts (never prompt/response text) from `~/.claude/projects/**/*.jsonl`, `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, and `~/.codex/sessions/**/*.jsonl`, combined with watched & auto-discovered repos' memory docs (fast `<50ms` `event: brain` SSE push on Markdown edits without re-parsing logs). Chats opened at a parent workspace that work predominantly inside a single nested child repo or sub-project Brain are automatically attributed to that child project across all three agents:
 
 - **Live Endpoints (one unified SPA, auto-updating every 3s via SSE):**
   - Unified Overview (Telemetry + Project Brain memory): `http://localhost:3847`
