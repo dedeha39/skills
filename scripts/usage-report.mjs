@@ -334,6 +334,8 @@ export function renderDashboardHtml(payload, { live = false, brain = null, initi
   const PALETTE = ['#5fe08a', '#7c8cff', '#2fd4c0', '#ff8a3d', '#ff6fb5', '#ffd166', '#4cc3ff', '#b26bff'];
   const LIGHT_VARS = 'color-scheme:light;--bg:#f5f5f3;--panel:#fff;--card:#fff;--line:#ebeae6;--line2:#dedcd6;--text:#1d1c1a;--muted:#77756f;--faint:#a9a7a0;--track:#f2f1ed;--segOn:#fff;--tip:#1d1c1a;--tipText:#fff;--ok:#2f7d3b;--okbg:#e8f5e9;--bad:#b4401b;--badbg:#fcebe4;--blue:#3658d9;--bluebg:#e8eeff;--amber:#9a5b08;--amberbg:#fcf1dd;--empty:#eeede9;--tint:.12;--glow:.45;--shadow:0 1px 2px rgba(25,25,15,.05)';
   const MONO = '"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace';
+  const LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" fill="none"><defs><linearGradient id="np_bg" x1="2" y1="2" x2="42" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#141821"/><stop offset="1" stop-color="#090b10"/></linearGradient><linearGradient id="np_l" x1="8" y1="10" x2="22" y2="35" gradientUnits="userSpaceOnUse"><stop stop-color="#5fe08a"/><stop offset="1" stop-color="#2fd4c0"/></linearGradient><linearGradient id="np_r" x1="22" y1="10" x2="36" y2="35" gradientUnits="userSpaceOnUse"><stop stop-color="#7c8cff"/><stop offset="1" stop-color="#b26bff"/></linearGradient></defs><rect x="2" y="2" width="40" height="40" rx="11" fill="url(#np_bg)" stroke="rgba(255,255,255,0.14)"/><path d="M22 22.2L9.5 15V29L22 36.2V22.2Z" fill="url(#np_l)" fill-opacity="0.22"/><path d="M22 22.2L34.5 15V29L22 36.2V22.2Z" fill="url(#np_r)" fill-opacity="0.26"/><path d="M22 7.5L34.5 15V29L22 36.5L9.5 29V15L22 7.5Z" stroke="rgba(255,255,255,0.22)" stroke-width="1.25"/><path d="M22 7.5V36.5M9.5 15L22 22.2L34.5 15" stroke="url(#np_l)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.2 15.8C15.5 15.6 14.3 17.8 15.9 19.6C14 20.6 14.4 23.4 16.7 24.2C16.1 26 17.8 27.6 19.8 27.1" stroke="#5fe08a" stroke-width="1.55" stroke-linecap="round"/><path d="M25.8 15.8C28.5 15.6 29.7 17.8 28.1 19.6C30 20.6 29.6 23.4 27.3 24.2C27.9 26 26.2 27.6 24.2 27.1" stroke="#7c8cff" stroke-width="1.55" stroke-linecap="round"/><circle cx="22" cy="22.2" r="2.9" fill="#ffd166"/></svg>';
+  const FAVICON_URI = 'data:image/svg+xml,' + encodeURIComponent(LOGO_SVG);
   const CSS = `:root{color-scheme:dark;--bg:#060606;--panel:#0c0c0c;--card:linear-gradient(180deg,#0f0f0f,#090909);--line:#1c1c1b;--line2:#262624;--text:#f3f2ee;--muted:#8d8b84;--faint:#5e5c55;--track:#141413;--segOn:#1f1f1d;--tip:#050505;--tipText:#f3f2ee;--ok:#5fe08a;--okbg:#122016;--bad:#ff6b5b;--badbg:#2a1210;--blue:#7c8cff;--bluebg:rgba(124,140,255,.14);--amber:#ffd166;--amberbg:rgba(255,209,102,.13);--empty:#151514;--tint:.2;--glow:1;--shadow:inset 0 1px 0 rgba(255,255,255,.035),0 20px 50px rgba(0,0,0,.35)}
 :root[data-theme=light]{${LIGHT_VARS}}
 @media (prefers-color-scheme:light){:root[data-theme=system]{${LIGHT_VARS}}}
@@ -341,8 +343,23 @@ export function renderDashboardHtml(payload, { live = false, brain = null, initi
 .num{font-family:${MONO};font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 .app{display:grid;grid-template-columns:256px minmax(0,1fr);min-height:100vh}
 .side{border-right:1px solid var(--line);padding:24px 16px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh}
-.brand{display:flex;align-items:center;gap:10px;font:600 15px/1 ${MONO};padding:0 10px 22px}
-.brand-mark{width:11px;height:11px;border-radius:3px;background:#5fe08a;box-shadow:0 0 12px #5fe08a}
+.brand{display:flex;align-items:center;gap:10px;font:600 15px/1 ${MONO};padding:0 8px 14px}
+.brand svg{width:26px;height:26px;flex:none;display:block}
+.side-filter{display:flex;align-items:center;gap:6px;background:var(--track);border:1px solid var(--line);border-radius:9px;padding:5px 9px;margin:0 4px 8px}
+.side-filter input{border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:12px;width:100%}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.act-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kbd{font:11px ${MONO};padding:1px 5px;border-radius:5px;border:1px solid var(--line2);color:var(--faint);margin-left:4px}
+.brain-tag{font:600 9.5px ${MONO};letter-spacing:.05em;padding:1px 5px;border-radius:5px;background:var(--bluebg);color:var(--blue);flex:none}
+.docs-tag{font:600 9.5px ${MONO};letter-spacing:.05em;padding:1px 5px;border-radius:5px;background:var(--okbg);color:var(--ok);flex:none}
+.split-sep{width:1px;height:14px;background:var(--line2);margin:0 2px}
+#cmdk{width:min(620px,94vw);padding:0;overflow:hidden}
+.cmdk-top{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.cmdk-top input{border:0;outline:0;background:transparent;color:var(--text);font:14px Inter,sans-serif;width:100%}
+.cmdk-list{max-height:56vh;overflow-y:auto;padding:8px}
+.cmdk-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;padding:9px 12px;border-radius:10px;cursor:pointer;text-align:left}
+.cmdk-item:hover,.cmdk-item.on{background:var(--track)}
+.cmdk-sub{font-size:11.5px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .side-label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:6px 10px}
 #projects{overflow-y:auto;flex:1}
 .nav-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--muted);font:inherit;padding:8px 10px;border-radius:10px;cursor:pointer;text-align:left}
@@ -359,7 +376,7 @@ main{padding:26px 32px 56px;min-width:0;max-width:1400px;width:100%;margin:0 aut
 .live-dot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:pulse 1.8s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 h1{margin:2px 0 0;font-size:26px;font-weight:650;letter-spacing:-.02em}.top p{margin:4px 0 0;color:var(--muted);font-size:13px;max-width:760px}
-.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .seg{display:inline-flex;background:var(--track);border:1px solid var(--line);border-radius:12px;padding:3px;flex:none}
 .seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:6px 12px;border-radius:9px;cursor:pointer}
 .seg button.on{background:var(--segOn);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px var(--line2)}
@@ -417,7 +434,7 @@ dialog{border:1px solid var(--line);border-radius:18px;padding:0;background:var(
 dialog::backdrop{background:rgba(0,0,0,.55)}
 .dlg-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
 .dlg-actions{display:flex;gap:8px}.dlg-body{padding:18px}.dlg-body svg{width:100%;height:auto;display:block;border-radius:12px}
-.brain-tag{font:600 9.5px ${MONO};letter-spacing:.05em;padding:1px 5px;border-radius:5px;background:var(--bluebg);color:var(--blue);flex:none}
+.brain-tag{font:600 9.5px ${MONO};letter-spacing:.05em;padding:1px 5px;border-radius:5px;background:var(--bluebg);color:var(--blue);flex:none;display:inline-block}
 .split-strip{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:9px 15px;margin-bottom:14px;font-size:12.5px}
 .split-labels{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .split-item{display:inline-flex;align-items:center;gap:7px}.split-sw{width:8px;height:8px;border-radius:50%;flex:none}
@@ -455,7 +472,7 @@ var allRows=D.rows||[],allWho=D.whoRows||[],brainData=D.brain||null,now=Date.par
 var PALETTE=${JSON.stringify(PALETTE)};
 var defaultView='${initialView}';
 if(brainData&&brainData.repos&&brainData.repos.length&&!allRows.length)defaultView='brain';
-var state={view:defaultView,agent:'',project:'',metric:'cost',period:30,tab:'projects',brainTab:'journals',q:'',bq:'',selectedId:'',hidden:{}};
+var state={view:defaultView,agent:'',project:'',metric:'cost',period:30,tab:'projects',brainTab:'journals',q:'',bq:'',pq:'',selectedId:'',hidden:{}};
 var KPI=[['cost','#ffd166','#ff8a3d'],['tokens','#ff6fb5','#b26bff'],['calls','#4cc3ff','#7c8cff'],['cache','#2fd4c0','#5fe08a']];
 var MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function byId(id){return document.getElementById(id);}
@@ -560,9 +577,17 @@ function mdToHtml(md){
   return out.join('');
 }
 
+function pickDefaultBrainTab(br){
+  if(!br)return;
+  if(state.brainTab==='journals'&&(!br.journals||!br.journals.length)){
+    if(br.docs&&br.docs.length)state.brainTab='docs';
+    else state.brainTab='plan';
+  }
+}
+
 function sidebar(){
   var nav=byId('projects');nav.textContent='';
-  var base=agentRows(),ns=projectNames(),bRepos=brainRepos();
+  var base=agentRows(),ns=projectNames(),bRepos=brainRepos(),pq=state.pq.trim().toLowerCase();
   var usdByProj={},callsByProj={};
   base.forEach(function(r){usdByProj[r.p]=(usdByProj[r.p]||0)+r.usd;callsByProj[r.p]=(callsByProj[r.p]||0)+r.c;});
   var totalUsd=total(base,function(r){return r.usd;});
@@ -573,25 +598,35 @@ function sidebar(){
   nav.append(allBtn);
 
   var covered={};
-  if(bRepos.length){
-    nav.append(h('div','side-label','Project Brain ('+bRepos.length+')'));
-    bRepos.forEach(function(br){
+  bRepos.forEach(function(br){
+    covered[br.name.toLowerCase()]=1;
+    if(br.usageKey)covered[br.usageKey.toLowerCase()]=1;
+  });
+
+  function renderBrainGroup(label,list,tagText,tagClass){
+    var shown=list.filter(function(br){return !pq||br.name.toLowerCase().indexOf(pq)>=0||(br.usageKey&&br.usageKey.toLowerCase().indexOf(pq)>=0);});
+    if(!shown.length)return;
+    nav.append(h('div','side-label',label+' ('+shown.length+')'));
+    shown.forEach(function(br){
       var uRows=base.filter(function(r){return r.p.toLowerCase()===br.name.toLowerCase()||(br.usageKey&&r.p===br.usageKey);});
       var uUsd=total(uRows,function(r){return r.usd;});
       var uCalls=total(uRows,function(r){return r.c;});
-      covered[br.name.toLowerCase()]=1;
-      if(br.usageKey)covered[br.usageKey.toLowerCase()]=1;
       var b=h('button','nav-item'+(state.project===br.name?' on':''));b.type='button';b.title=br.name+(br.usageKey&&br.usageKey!==br.name?' ('+br.usageKey+')':'');
       var d=h('span','dot');d.style.setProperty('--c',colorOf(br.name));
-      b.append(d,h('span','name',br.name),h('span','brain-tag','BRAIN'),h('span','n',uUsd>0?money(uUsd):uCalls>0?tok(uCalls):'—'));
-      b.onclick=function(){state.project=br.name;state.hidden={};state.selectedId='';render();};
+      b.append(d,h('span','name',br.name),h('span',tagClass,tagText),h('span','n',uUsd>0?money(uUsd):uCalls>0?tok(uCalls)+'c':'—'));
+      b.onclick=function(){state.project=br.name;state.hidden={};state.selectedId='';pickDefaultBrainTab(br);render();};
       nav.append(b);
     });
   }
 
-  var otherUsage=ns.filter(function(n){return !covered[n.toLowerCase()];});
+  var structBrains=bRepos.filter(function(r){return r.mode!=='docs';});
+  var docBrains=bRepos.filter(function(r){return r.mode==='docs';});
+  renderBrainGroup('Project Brain',structBrains,'BRAIN','brain-tag');
+  renderBrainGroup('Repo Docs',docBrains,'DOCS','docs-tag');
+
+  var otherUsage=ns.filter(function(n){return !covered[n.toLowerCase()]&&(!pq||n.toLowerCase().indexOf(pq)>=0);});
   if(otherUsage.length){
-    nav.append(h('div','side-label','All Usage Projects ('+otherUsage.length+')'));
+    nav.append(h('div','side-label','Usage Only ('+otherUsage.length+')'));
     otherUsage.forEach(function(p){
       var b=h('button','nav-item'+(state.project===p?' on':''));b.type='button';b.title=p;
       var d=h('span','dot');d.style.setProperty('--c',colorOf(p));
@@ -605,10 +640,12 @@ function sidebar(){
 
 function header(){
   var list=scope(),ag=state.agent||'All Agents',name=state.project||'All projects',f=firstDay(list),calls=total(list,function(r){return r.c;});
-  var bCount=brainRepos().reduce(function(a,r){return a+r.journals.length+r.decisions.length+r.bugs.length;},0);
+  var bCount=brainRepos().reduce(function(a,r){return a+(r.docs?r.docs.length:(r.journals.length+r.decisions.length+r.bugs.length));},0);
   var badge=byId('brain-nav-count');if(badge)badge.textContent=bCount?String(bCount):'0';
   document.querySelectorAll('[data-view]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-view')===state.view);});
   byId('crumb-text').textContent=ag+' / '+name;byId('title').textContent=name;
+  var todayUsd=total(allRows.filter(function(r){return r.d===D.today;}),function(r){return r.usd;});
+  document.title=(allRows.length?money(todayUsd)+' today · ':'')+'Workspace Brain'+(IS_LIVE?' (LIVE)':'');
   var msg=calls.toLocaleString('en-US')+' model calls'+(f?' since '+shortDate(f)+', '+f.slice(0,4):'')+'. API-equivalent list prices (on a flat plan you pay your subscription).';
   if(D.unpriced&&D.unpriced.length)msg+=' Unpriced models ($0): '+D.unpriced.join(', ')+'.';
   byId('subtitle').textContent=msg;
@@ -622,6 +659,8 @@ function renderSplitStrip(){
   var agyUsd=total(list.filter(function(r){return r.ag==='Antigravity';}),function(r){return r.usd;});
   var ccCalls=total(list.filter(function(r){return r.ag==='Claude Code';}),function(r){return r.c;});
   var agyCalls=total(list.filter(function(r){return r.ag==='Antigravity';}),function(r){return r.c;});
+  var todayScope=total(base.filter(function(r){return r.d===D.today;}),function(r){return r.usd;});
+  var w7Scope=total(inDays(base,days(7)),function(r){return r.usd;});
   var tot=ccUsd+agyUsd;
   if(tot<=0&&ccCalls+agyCalls<=0){el.style.display='none';return;}
   el.style.display='flex';
@@ -631,10 +670,16 @@ function renderSplitStrip(){
   var agyShare=tot>0?fmtShare(agyUsd,tot):fmtShare(agyCalls,ccCalls+agyCalls);
   el.textContent='';
   var lbls=h('div','split-labels');
+  lbls.append(
+    h('span','split-item',null),
+    (function(){var s=h('span','split-item');s.append(document.createTextNode('Today '),h('strong','num',money(todayScope)),document.createTextNode(' · 7d '),h('strong','num',money(w7Scope)));return s;})(),
+    h('span','split-sep')
+  );
+  lbls.removeChild(lbls.firstChild);
   var s1=h('span','split-item');var sw1=h('span','split-sw');sw1.style.background='#5fe08a';
-  s1.append(sw1,document.createTextNode('Claude Code '),h('strong','num',money(ccUsd)),h('span','sub',' ('+ccShare+' · '+ccCalls.toLocaleString('en-US')+' calls)'));
+  s1.append(sw1,document.createTextNode('Claude Code '),h('strong','num',money(ccUsd)),h('span','sub',' ('+ccShare+' · '+ccCalls.toLocaleString('en-US')+')'));
   var s2=h('span','split-item');var sw2=h('span','split-sw');sw2.style.background='#7c8cff';
-  s2.append(sw2,document.createTextNode('Antigravity '),h('strong','num',money(agyUsd)),h('span','sub',' ('+agyShare+' · '+agyCalls.toLocaleString('en-US')+' calls)'));
+  s2.append(sw2,document.createTextNode('Antigravity '),h('strong','num',money(agyUsd)),h('span','sub',' ('+agyShare+' · '+agyCalls.toLocaleString('en-US')+')'));
   lbls.append(s1,s2);
   var bw=h('div','split-bar-wrap'),tr=h('div','split-track');
   var seg1=h('div','split-seg-cc');seg1.style.width=ccPct+'%';if(ccPct>0)seg1.style.minWidth='6px';
@@ -752,15 +797,16 @@ function renderBrainStrip(){
     var top=h('div','bcard-top');
     var title=h('div','split-item');
     var d=h('span','dot');d.style.setProperty('--c',colorOf(r.name));
-    title.append(d,h('strong','',r.name));
-    var btn=h('button','btn','Inspect Brain →');btn.type='button';
-    btn.onclick=function(){state.project=r.name;state.view='brain';state.selectedId='';render();};
+    var docCnt=(r.docs?r.docs.length:(r.journals.length+r.decisions.length+r.bugs.length));
+    title.append(d,h('strong','',r.name),h('span',r.mode==='docs'?'docs-tag':'brain-tag',r.mode==='docs'?'DOCS':'BRAIN'));
+    var btn=h('button','btn',r.mode==='docs'?'Inspect Docs ('+docCnt+') →':'Inspect Brain →');btn.type='button';
+    btn.onclick=function(){state.project=r.name;state.view='brain';state.selectedId='';pickDefaultBrainTab(r);render();};
     top.append(title,btn);
     var meta=h('div','bcard-meta');
     meta.append(
-      h('span','pill blue','Journals: '+r.journals.length),
+      h('span','pill blue','Docs: '+docCnt),
+      h('span','pill','Journals: '+r.journals.length),
       h('span','pill','ADRs: '+r.decisions.length),
-      h('span','pill '+(r.bugs.length?'warn':''),'Bugs: '+r.bugs.length),
       h('span','pill '+(r.status.assumptions.length?'bad':'ok'),'Assumptions: '+r.status.assumptions.length),
       h('span','pill',r.git.isGit?r.git.commits+' commits':'local')
     );
@@ -873,7 +919,12 @@ function renderBrainExplorer(){
     return out;
   }
   var items=[],titleOf,metaOf,badgeOf;
-  if(state.brainTab==='journals'){
+  if(state.brainTab==='docs'){
+    items=brainItems('docs');
+    titleOf=function(x){return x.title||x.file;};
+    metaOf=function(x){return x.file;};
+    badgeOf=function(x){return [x.category||'doc',x.category==='plan'?'warn':x.category==='journal'?'ok':'blue'];};
+  }else if(state.brainTab==='journals'){
     items=brainItems('journals');
     titleOf=function(x){return x.date+' — '+x.title;};
     metaOf=function(x){return 'seen:'+x.evidence.seen+' · tested:'+x.evidence.tested+' · read:'+x.evidence.read;};
@@ -894,6 +945,9 @@ function renderBrainExplorer(){
       Object.keys(r.plan.docs||{}).forEach(function(k){
         var d=r.plan.docs[k];
         if(d.exists)items.push({_repo:r.name,id:k,raw:d.raw,meta:'open:'+d.counts.open+' · done:'+d.counts.done,badge:[d.counts.open+' open',d.counts.open?'warn':'ok']});
+      });
+      (r.plan.extra||[]).forEach(function(ex){
+        items.push({_repo:r.name,id:ex.file,raw:ex.raw,meta:ex.file,badge:['plan','warn']});
       });
     });
     titleOf=function(x){return x.id;};metaOf=function(x){return x.meta;};badgeOf=function(x){return x.badge;};
@@ -963,7 +1017,54 @@ byId('mini-btn').onclick=function(){setMini(true);};
 byId('expand-btn').onclick=function(){if(location.search)try{history.replaceState(null,'','/');}catch{}setMini(false);render();};
 byId('q').addEventListener('input',function(e){state.q=e.target.value;table();});
 byId('bq').addEventListener('input',function(e){state.bq=e.target.value;renderBrainExplorer();});
-document.querySelectorAll('[data-view]').forEach(function(b){b.onclick=function(){state.view=b.getAttribute('data-view');render();};});
+byId('proj-filter').addEventListener('input',function(e){state.pq=e.target.value;sidebar();});
+var cmdkIdx=0,cmdkMatches=[];
+function cmdkPool(){
+  var pool=[];
+  pool.push({kind:'ACTION',title:'Switch to Overview',sub:'Telemetry + Brain summary',run:function(){state.view='overview';render();}});
+  pool.push({kind:'ACTION',title:'Switch to Telemetry',sub:'Focused streamgraph & cost tables',run:function(){state.view='telemetry';render();}});
+  pool.push({kind:'ACTION',title:'Switch to Brain & Docs',sub:'Inspect markdown memory & plans',run:function(){state.view='brain';render();}});
+  pool.push({kind:'ACTION',title:'All projects',sub:'Reset project filter',run:function(){state.project='';state.selectedId='';render();}});
+  pool.push({kind:'ACTION',title:'Toggle Theme',sub:'Cycle dark / light / system',run:function(){byId('theme').click();}});
+  brainRepos().forEach(function(r){
+    pool.push({kind:r.mode==='docs'?'DOCS':'BRAIN',title:r.name,sub:(r.docs?r.docs.length:0)+' doc(s) · Open memory',run:function(){state.project=r.name;state.view='brain';state.selectedId='';pickDefaultBrainTab(r);render();}});
+    (r.docs||[]).forEach(function(d){
+      pool.push({kind:(d.category||'DOC').toUpperCase(),title:d.title||d.file,sub:r.name+' · '+d.file,run:function(){state.project=r.name;state.view='brain';state.brainTab='docs';state.selectedId=r.name+':'+d.id;render();}});
+    });
+  });
+  var bMap={};brainRepos().forEach(function(r){bMap[r.name.toLowerCase()]=1;if(r.usageKey)bMap[r.usageKey.toLowerCase()]=1;});
+  projectNames().forEach(function(p){
+    if(!bMap[p.toLowerCase()])pool.push({kind:'USAGE',title:p,sub:'Filter telemetry to '+p,run:function(){state.project=p;state.view='telemetry';render();}});
+  });
+  return pool;
+}
+function renderCmdk(){
+  var q=byId('cmdk-q').value.trim().toLowerCase(),list=byId('cmdk-list');list.textContent='';
+  cmdkMatches=cmdkPool().filter(function(it){return !q||(it.title+' '+it.sub+' '+it.kind).toLowerCase().indexOf(q)>=0;}).slice(0,24);
+  if(cmdkIdx>=cmdkMatches.length)cmdkIdx=Math.max(0,cmdkMatches.length-1);
+  if(!cmdkMatches.length){list.append(h('div','sub','No matches found.'));return;}
+  cmdkMatches.forEach(function(it,i){
+    var b=h('button','cmdk-item'+(i===cmdkIdx?' on':''));b.type='button';
+    var left=h('div','');left.style.minWidth='0';
+    left.append(h('div','',it.title),h('div','cmdk-sub',it.sub));
+    b.append(left,h('span','pill blue',it.kind));
+    b.onclick=function(){byId('cmdk').close();it.run();};
+    list.append(b);
+  });
+}
+function openCmdk(){cmdkIdx=0;byId('cmdk-q').value='';renderCmdk();byId('cmdk').showModal();byId('cmdk-q').focus();}
+byId('cmdk-btn').onclick=openCmdk;
+byId('cmdk-close').onclick=function(){byId('cmdk').close();};
+byId('cmdk-q').addEventListener('input',function(){cmdkIdx=0;renderCmdk();});
+byId('cmdk-q').addEventListener('keydown',function(e){
+  if(e.key==='ArrowDown'){e.preventDefault();if(cmdkMatches.length){cmdkIdx=(cmdkIdx+1)%cmdkMatches.length;renderCmdk();}}
+  else if(e.key==='ArrowUp'){e.preventDefault();if(cmdkMatches.length){cmdkIdx=(cmdkIdx-1+cmdkMatches.length)%cmdkMatches.length;renderCmdk();}}
+  else if(e.key==='Enter'&&cmdkMatches[cmdkIdx]){e.preventDefault();var fn=cmdkMatches[cmdkIdx].run;byId('cmdk').close();fn();}
+});
+document.addEventListener('keydown',function(e){
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(byId('cmdk').open)byId('cmdk').close();else openCmdk();}
+});
+document.querySelectorAll('[data-view]').forEach(function(b){b.onclick=function(){state.view=b.getAttribute('data-view');if(state.view==='brain'&&state.project)pickDefaultBrainTab(findBrainRepo(state.project));render();};});
 document.querySelectorAll('[data-btab]').forEach(function(b){b.onclick=function(){state.brainTab=b.getAttribute('data-btab');state.selectedId='';renderBrainExplorer();};});
 document.querySelectorAll('[data-agent]').forEach(function(b){b.onclick=function(){state.agent=b.getAttribute('data-agent');state.hidden={};document.querySelectorAll('[data-agent]').forEach(function(x){x.classList.toggle('on',x===b);});render();};});
 document.querySelectorAll('[data-metric]').forEach(function(b){b.onclick=function(){state.metric=b.getAttribute('data-metric');document.querySelectorAll('[data-metric]').forEach(function(x){x.classList.toggle('on',x===b);});chart();};});
@@ -1001,14 +1102,15 @@ render();
   const CARD_SVG = `<svg id="card" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" font-family="Inter,-apple-system,sans-serif"><rect width="1200" height="630" fill="#070707"/><g id="c-stream"></g><rect y="600" width="1200" height="30" fill="#070707"/><text x="72" y="96" font-family="${MONO}" font-size="28" font-weight="600" fill="#f3f2ee">ai usage board</text><text id="c-scope" x="1128" y="96" text-anchor="end" font-size="20" fill="#8d8b84"></text><text x="72" y="196" font-size="22" fill="#8d8b84">API-equivalent</text><text id="c-cost" x="66" y="292" font-family="${MONO}" font-size="104" font-weight="600" letter-spacing="-4" fill="#f3f2ee"></text><text x="760" y="172" font-size="20" fill="#8d8b84">Tokens</text><text id="c-tokens" x="1128" y="172" text-anchor="end" font-family="${MONO}" font-size="30" fill="#f3f2ee"></text><text x="760" y="228" font-size="20" fill="#8d8b84">Model Calls</text><text id="c-calls" x="1128" y="228" text-anchor="end" font-family="${MONO}" font-size="30" fill="#f3f2ee"></text><text x="760" y="284" font-size="20" fill="#8d8b84">Cache Read Share</text><text id="c-cache" x="1128" y="284" text-anchor="end" font-family="${MONO}" font-size="30" fill="#5fe08a"></text></svg>`;
   const LIVE_BADGE = live ? '<span class="live-pill"><span class="live-dot"></span>LIVE</span>' : '';
 
-  return `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Workspace Brain + AI Usage${live ? ' (LIVE)' : ''} — Claude Code + Antigravity</title><style>${CSS}</style></head><body>
+  return `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="${FAVICON_URI}"><title>Workspace Brain + AI Usage${live ? ' (LIVE)' : ''} — Claude Code + Antigravity</title><style>${CSS}</style></head><body>
 <div class="mini-bar" id="mini-bar">
   <div class="mini-stats">${LIVE_BADGE}<span id="mini-stats"></span></div>
   <button type="button" class="btn" id="expand-btn">Expand</button>
 </div>
 <div class="app">
 <aside class="side">
-  <div class="brand"><span class="brand-mark"></span>workspace brain</div>
+  <div class="brand">${LOGO_SVG}<span>workspace brain</span></div>
+  <label class="side-filter"><input id="proj-filter" type="search" placeholder="Filter projects..."></label>
   <nav id="projects"></nav>
   <div class="side-foot"><div class="foot-text">Claude + Antigravity<br>${payload.today}</div><span class="foot-sep"></span>${THEME_BTN}</div>
 </aside>
@@ -1016,24 +1118,29 @@ render();
   <div class="top">
     <div><div class="crumb">${LIVE_BADGE}<span>Workspace / <b id="crumb-text"></b></span></div><h1 id="title"></h1><p id="subtitle"></p></div>
     <div class="actions">
-      <div class="seg" role="group" aria-label="View">
-        <button type="button" data-view="overview" class="on">Overview</button>
-        <button type="button" data-view="telemetry">Telemetry</button>
-        <button type="button" data-view="brain">Project Brain <span class="num" id="brain-nav-count" style="opacity:.7">0</span></button>
+      <div class="act-row">
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" data-view="overview" class="on">Overview</button>
+          <button type="button" data-view="telemetry">Telemetry</button>
+          <button type="button" data-view="brain">Brain &amp; Docs <span class="num" id="brain-nav-count" style="opacity:.7">0</span></button>
+        </div>
+        <button type="button" class="btn" id="cmdk-btn">Jump<span class="kbd">Ctrl+K</span></button>
       </div>
-      <div class="seg" role="group" aria-label="Agent">
-        <button type="button" data-agent="" class="on">All</button>
-        <button type="button" data-agent="Claude Code">Claude Code</button>
-        <button type="button" data-agent="Antigravity">Antigravity</button>
+      <div class="act-row">
+        <div class="seg" role="group" aria-label="Agent">
+          <button type="button" data-agent="" class="on">All</button>
+          <button type="button" data-agent="Claude Code">Claude Code</button>
+          <button type="button" data-agent="Antigravity">Antigravity</button>
+        </div>
+        <div class="seg" role="group" aria-label="Period">
+          <button type="button" data-period="7">7d</button>
+          <button type="button" data-period="30" class="on">30d</button>
+          <button type="button" data-period="90">90d</button>
+          <button type="button" data-period="0">All</button>
+        </div>
+        <button type="button" class="btn" id="mini-btn">Mini</button>
+        <button type="button" class="btn" id="share">Share</button>
       </div>
-      <div class="seg" role="group" aria-label="Period">
-        <button type="button" data-period="7">7d</button>
-        <button type="button" data-period="30" class="on">30d</button>
-        <button type="button" data-period="90">90d</button>
-        <button type="button" data-period="0">All</button>
-      </div>
-      <button type="button" class="btn" id="mini-btn">Mini</button>
-      <button type="button" class="btn" id="share">Share card</button>
     </div>
   </div>
   <div id="telemetry-view">
@@ -1086,7 +1193,8 @@ render();
           <button type="button" class="tab on" data-btab="journals">Journals</button>
           <button type="button" class="tab" data-btab="decisions">Decisions (ADR)</button>
           <button type="button" class="tab" data-btab="bugs">Bugs</button>
-          <button type="button" class="tab" data-btab="plan">Plan &amp; Assumptions</button>
+          <button type="button" class="tab" data-btab="plan">Plan &amp; Status</button>
+          <button type="button" class="tab" data-btab="docs">All Docs</button>
           <button type="button" class="tab" data-btab="glossary">Glossary</button>
           <span class="sub num" id="brain-count" style="align-self:center;margin-left:4px">0</span>
         </div>
@@ -1100,6 +1208,7 @@ render();
   </div>
 </main>
 </div>
+<dialog id="cmdk"><div class="cmdk-top"><input id="cmdk-q" type="search" placeholder="Jump to project, doc, ADR, journal, or view..."><button type="button" class="btn" id="cmdk-close">Esc</button></div><div class="cmdk-list" id="cmdk-list"></div></dialog>
 <dialog id="share-dialog"><div class="dlg-head"><strong>Share summary card</strong><div class="dlg-actions"><button type="button" class="btn" id="save-png">Save PNG</button><button type="button" class="btn" id="save-svg">Save SVG</button><button type="button" class="btn" id="share-close">Close</button></div></div><div class="dlg-body">${CARD_SVG}</div></dialog>
 <script id="usage-data" type="application/json">${safeJson}</script>
 <script>${CLIENT_JS}</script>

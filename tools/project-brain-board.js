@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Project Brain Board + Unified Flagship Dashboard Bridge
- * Scans Project Brain repositories (`docs/journal/`, `docs/decisions/`, `docs/bugs/`,
- * `docs/plan/`, `GLOSSARY.md`), auto-discovers Brain docs inside local Claude Code &
- * Antigravity projects, and renders via the flagship `usage-report.mjs` renderer when present.
+ * Project Brain Board + Universal Memory Discovery Engine
+ * Discovers repository memory across 3 tiers:
+ *   Tier 1 (mode='brain'): Structured Project Brain (`docs/journal/`, `docs/decisions/`, `docs/bugs/`, `docs/plan/STATUS.md`)
+ *   Tier 2 (mode='docs') : Zero-config universal scan (`AGENTS.md`, `CLAUDE.md`, `*STATUS*`, `*DURUM*`, `*PLAN*`, `*HANDOFF*`, `adr/`, `bench/`, `notes/`, `memory/`, `docs/`)
+ *   Tier 3 (.brain.json) : Optional per-repo custom path mapping
  *
  * Usage:
  *   node project-brain-board.js [repoPath1] [repoPath2 ...] [--out <output.html>] [--no-usage]
@@ -13,6 +14,30 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
+
+const SKIP_DIRS = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  'vendor',
+  '.venv',
+  'venv',
+  '__pycache__',
+  'coverage',
+  'out',
+  'target',
+  '.turbo',
+  '.cache',
+  '.agents',
+  '.claude',
+]);
+
+const MAX_SCAN_DEPTH = 3;
+const MAX_SCAN_FILES = 80;
+const MAX_FILE_BYTES = 160 * 1024;
 
 function parseArgs(argv) {
   const repos = [];
@@ -32,20 +57,44 @@ function parseArgs(argv) {
   return { repos, out: path.resolve(out), noUsage };
 }
 
-function readSafe(file) {
+function readSafe(file, maxBytes = MAX_FILE_BYTES) {
   try {
-    return fs.readFileSync(file, 'utf8');
+    const st = fs.statSync(file);
+    if (!st.isFile()) return '';
+    if (st.size <= maxBytes) return fs.readFileSync(file, 'utf8');
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(maxBytes);
+    const n = fs.readSync(fd, buf, 0, maxBytes, 0);
+    fs.closeSync(fd);
+    return buf.toString('utf8', 0, n) + '\n\n*(truncated — exceeds 160 KB preview limit)*';
   } catch {
     return '';
   }
 }
 
+function readBrainConfig(repoDir) {
+  const cfgFile = path.join(repoDir, '.brain.json');
+  if (!fs.existsSync(cfgFile)) return null;
+  try {
+    const raw = fs.readFileSync(cfgFile, 'utf8').replace(/^\uFEFF/, '');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function listMd(dir, excludeSet = new Set()) {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.md') && !excludeSet.has(e.name))
-    .map((e) => e.name)
-    .sort();
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isFile() && !e.isSymbolicLink() && e.name.endsWith('.md') && !excludeSet.has(e.name))
+      .map((e) => e.name)
+      .sort();
+  } catch {
+    return [];
+  }
 }
 
 function extractHeading(md, fallback) {
@@ -68,6 +117,112 @@ function hasBrainDocs(repoDir) {
     fs.existsSync(path.join(repoDir, 'docs', 'bugs')) ||
     fs.existsSync(path.join(repoDir, 'docs', 'plan', 'STATUS.md'))
   );
+}
+
+function classifyUniversalRel(rel) {
+  const norm = rel.replace(/\\/g, '/');
+  const base = path.posix.basename(norm);
+  const lowBase = base.toLowerCase();
+  if (/template/i.test(lowBase) && !/readme/i.test(lowBase)) return null;
+  if (/^(?:.*(?:status|durum|plan|handoff|roadmap|todo|backlog|progress).*)\.md$/i.test(base)) {
+    return 'plan';
+  }
+  if (/(?:^|\/)(?:adr|adrs|decisions|decide)\//i.test(norm) || /^(?:adr|decision)[-_].*\.md$/i.test(base)) {
+    return 'decision';
+  }
+  if (/^(?:changelog|journal).*\.md$/i.test(base) || /(?:^|\/)(?:journal|daily|memory|logs)\//i.test(norm)) {
+    return 'journal';
+  }
+  if (/(?:^|\/)(?:bugs|postmortems|incidents)\//i.test(norm)) {
+    return 'bug';
+  }
+  if (
+    /^(?:agents|claude|gemini|readme|architecture|glossary)\.md$/i.test(base) ||
+    /(?:^|\/)(?:docs|research|spec|specs|notes|bench|architecture|memory)\//i.test(norm)
+  ) {
+    return 'doc';
+  }
+  return null;
+}
+
+function walkUniversalFiles(repoDir, cfg) {
+  const found = [];
+  const seenFiles = new Set();
+
+  function addCandidate(absPath, forcedCat) {
+    if (found.length >= MAX_SCAN_FILES) return;
+    const rel = path.relative(repoDir, absPath).replace(/\\/g, '/');
+    if (!rel || rel.startsWith('..')) return;
+    const normKey = rel.toLowerCase();
+    if (seenFiles.has(normKey)) return;
+    const cat = forcedCat || classifyUniversalRel(rel);
+    if (!cat) return;
+    seenFiles.add(normKey);
+    found.push({ absPath, rel, category: cat });
+  }
+
+  function walk(dir, depth, forcedCat) {
+    if (depth > MAX_SCAN_DEPTH || found.length >= MAX_SCAN_FILES) return;
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (found.length >= MAX_SCAN_FILES) break;
+      if (e.isSymbolicLink()) continue;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (SKIP_DIRS.has(e.name)) continue;
+        walk(full, depth + 1, forcedCat);
+      } else if (e.isFile() && /\.md$/i.test(e.name)) {
+        addCandidate(full, forcedCat);
+      }
+    }
+  }
+
+  if (cfg) {
+    const mapFields = [
+      ['journals', 'journal'],
+      ['decisions', 'decision'],
+      ['bugs', 'bug'],
+      ['plan', 'plan'],
+      ['docs', 'doc'],
+    ];
+    for (const [field, cat] of mapFields) {
+      const val = cfg[field];
+      const list = Array.isArray(val) ? val : typeof val === 'string' ? [val] : [];
+      for (const item of list) {
+        const target = path.resolve(repoDir, String(item));
+        if (!target.toLowerCase().startsWith(path.resolve(repoDir).toLowerCase())) continue;
+        if (!fs.existsSync(target)) continue;
+        try {
+          const st = fs.statSync(target);
+          if (st.isFile()) addCandidate(target, cat);
+          else if (st.isDirectory()) walk(target, 0, cat);
+        } catch {
+          // Ignore inaccessible custom path
+        }
+      }
+    }
+  }
+
+  walk(repoDir, 0, null);
+  return found;
+}
+
+function hasAnyMemoryDocs(repoDir) {
+  if (!repoDir || !fs.existsSync(repoDir)) return false;
+  if (hasBrainDocs(repoDir)) return true;
+  const cfg = readBrainConfig(repoDir);
+  if (cfg) return true;
+  const candidates = walkUniversalFiles(repoDir, null);
+  return candidates.some((c) => {
+    const base = path.posix.basename(c.rel).toLowerCase();
+    if (c.category === 'doc' && base === 'readme.md' && !c.rel.includes('/')) return false;
+    return true;
+  });
 }
 
 function parseJournals(repoDir) {
@@ -195,7 +350,7 @@ function parsePlanDocs(repoDir) {
     doneTotal += counts.done;
     docs[name] = { exists: Boolean(raw), counts, raw, file: `docs/plan/${name}` };
   }
-  return { docs, openTotal, doneTotal };
+  return { docs, openTotal, doneTotal, extra: [] };
 }
 
 function parseGlossary(repoDir) {
@@ -224,6 +379,8 @@ function readGitMeta(repoDir) {
 
 function scanRepo(repoDir) {
   const name = path.basename(repoDir.replace(/[\\/]+$/, '')) || 'project';
+  const cfg = readBrainConfig(repoDir);
+  const mode = hasBrainDocs(repoDir) || Boolean(cfg) ? 'brain' : 'docs';
   const journals = parseJournals(repoDir);
   const decisions = parseDecisions(repoDir);
   const bugs = parseBugs(repoDir);
@@ -231,7 +388,92 @@ function scanRepo(repoDir) {
   const plan = parsePlanDocs(repoDir);
   const glossary = parseGlossary(repoDir);
   const git = readGitMeta(repoDir);
-  return { name, journals, decisions, bugs, status, plan, glossary, git };
+
+  const already = new Set();
+  journals.forEach((x) => already.add(x.file.toLowerCase()));
+  decisions.forEach((x) => already.add(x.file.toLowerCase()));
+  bugs.forEach((x) => already.add(x.file.toLowerCase()));
+  if (status.exists) already.add('docs/plan/status.md');
+  Object.values(plan.docs).forEach((d) => {
+    if (d.exists) already.add(d.file.toLowerCase());
+  });
+  if (glossary.exists) already.add('glossary.md');
+
+  const docs = [];
+  const docSeen = new Set();
+  function pushDoc(id, file, title, category, raw) {
+    const key = file.toLowerCase();
+    if (docSeen.has(key) || !raw) return;
+    docSeen.add(key);
+    docs.push({ id, file, title, category, raw });
+  }
+
+  journals.forEach((j) => pushDoc(j.file, j.file, `${j.date} — ${j.title}`, 'journal', j.raw));
+  decisions.forEach((d) => pushDoc(d.file, d.file, `${d.number}: ${d.title}`, 'decision', d.raw));
+  bugs.forEach((b) => pushDoc(b.file, b.file, `${b.number}: ${b.title}`, 'bug', b.raw));
+  if (status.exists) pushDoc('docs/plan/STATUS.md', 'docs/plan/STATUS.md', 'STATUS.md', 'plan', status.raw);
+  Object.keys(plan.docs).forEach((k) => {
+    const d = plan.docs[k];
+    if (d.exists) pushDoc(d.file, d.file, k, 'plan', d.raw);
+  });
+  if (glossary.exists) pushDoc('GLOSSARY.md', 'GLOSSARY.md', 'GLOSSARY.md', 'doc', glossary.raw);
+
+  const universal = walkUniversalFiles(repoDir, cfg);
+  for (const u of universal) {
+    const raw = readSafe(u.absPath);
+    if (!raw) continue;
+    const base = path.posix.basename(u.rel);
+    const title = extractHeading(raw, base);
+    pushDoc(u.rel, u.rel, title, u.category, raw);
+
+    if (already.has(u.rel.toLowerCase())) continue;
+    already.add(u.rel.toLowerCase());
+
+    if (u.category === 'plan') {
+      const counts = parseTableOrListCounts(raw);
+      plan.extra.push({ id: u.rel, file: u.rel, title, counts, raw });
+      if (!status.phase) {
+        const firstLine = raw.split(/\r?\n/).find((l) => l.trim() && !/^#/.test(l.trim())) || title;
+        status.phase = `${base}: ${firstLine.replace(/[*_`]/g, '').trim().slice(0, 90)}`;
+      }
+    } else if (u.category === 'decision') {
+      const numM = base.match(/^(\d{2,4})/);
+      decisions.push({
+        id: u.rel,
+        number: numM ? numM[1].padStart(4, '0') : 'DOC',
+        file: u.rel,
+        title,
+        status: 'Note',
+        superseded: /superseded/i.test(raw),
+        date: '',
+        raw,
+      });
+    } else if (u.category === 'journal') {
+      const dm = base.match(/(\d{4}-\d{2}-\d{2})/);
+      journals.push({
+        id: u.rel,
+        date: dm ? dm[1] : base.replace(/\.md$/i, ''),
+        file: u.rel,
+        title,
+        sections: raw.split(/\r?\n##\s+/).slice(1).map((s) => s.split(/\r?\n/)[0].trim()),
+        evidence: countEvidence(raw),
+        raw,
+      });
+    } else if (u.category === 'bug') {
+      const numM = base.match(/^(\d{2,4})/);
+      bugs.push({
+        id: u.rel,
+        number: numM ? numM[1].padStart(4, '0') : 'DOC',
+        file: u.rel,
+        title,
+        guardedBy: '',
+        fixed: '',
+        raw,
+      });
+    }
+  }
+
+  return { name, mode, journals, decisions, bugs, status, plan, glossary, docs, git };
 }
 
 function scanRepos(repoDirs) {
@@ -263,7 +505,7 @@ function resolveBrainTargets(explicitDirs, projectDirs) {
       if (byPath.has(norm)) {
         const existing = byPath.get(norm);
         if (!existing.usageKey) existing.usageKey = usageKey;
-      } else if (hasBrainDocs(abs)) {
+      } else if (hasAnyMemoryDocs(abs)) {
         const rec = { dir: abs, usageKey };
         byPath.set(norm, rec);
         entries.push(rec);
@@ -304,7 +546,7 @@ async function loadUsageModule() {
 
 function buildFallbackHtml(repos) {
   const safeJson = JSON.stringify({ generatedAt: new Date().toISOString(), repos }).replace(/</g, '\\u003c');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Project Brain Snapshot</title><style>body{background:#060606;color:#f3f2ee;font:14px/1.5 Inter,sans-serif;padding:28px;max-width:960px;margin:0 auto}.card{background:#0e0e0e;border:1px solid #1f1f1d;border-radius:14px;padding:16px;margin-bottom:12px}</style></head><body><h1>Project Brain Snapshot</h1><p>Install skills/usage-report.mjs next to project-brain-board.js for the full unified dashboard.</p><div id="out"></div><script id="d" type="application/json">${safeJson}</script><script>(function(){var d=JSON.parse(document.getElementById('d').textContent),box=document.getElementById('out');d.repos.forEach(function(r){var el=document.createElement('div');el.className='card';el.innerHTML='<strong>'+r.name+'</strong><div>Journals: '+r.journals.length+' · ADRs: '+r.decisions.length+' · Bugs: '+r.bugs.length+'</div>';box.appendChild(el);});})();</script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Workspace Brain Snapshot</title><style>body{background:#060606;color:#f3f2ee;font:14px/1.5 Inter,sans-serif;padding:28px;max-width:960px;margin:0 auto}.card{background:#0e0e0e;border:1px solid #1f1f1d;border-radius:14px;padding:16px;margin-bottom:12px}</style></head><body><h1>Workspace Brain Snapshot</h1><p>Install scripts/usage-report.mjs next to project-brain-board.js for the full unified dashboard.</p><div id="out"></div><script id="d" type="application/json">${safeJson}</script><script>(function(){var d=JSON.parse(document.getElementById('d').textContent),box=document.getElementById('out');d.repos.forEach(function(r){var el=document.createElement('div');el.className='card';el.innerHTML='<strong>'+r.name+'</strong> ['+r.mode.toUpperCase()+']<div>Docs: '+(r.docs?r.docs.length:0)+' · Journals: '+r.journals.length+' · ADRs: '+r.decisions.length+'</div>';box.appendChild(el);});})();</script></body></html>`;
 }
 
 if (require.main === module) {
@@ -353,4 +595,12 @@ if (require.main === module) {
   })();
 }
 
-module.exports = { scanRepo, scanRepos, hasBrainDocs, resolveBrainTargets, discoverBrainRepos, parseArgs };
+module.exports = {
+  scanRepo,
+  scanRepos,
+  hasBrainDocs,
+  hasAnyMemoryDocs,
+  resolveBrainTargets,
+  discoverBrainRepos,
+  parseArgs,
+};

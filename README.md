@@ -81,8 +81,13 @@ Streams token counts (never prompt/response text) from `~/.claude/projects/**/*.
   node scripts/usage-report.mjs
   ```
 
-### 2. Static Project Brain + AI Usage Board (`tools/project-brain-board.js`)
-Generates an offline self-contained HTML Command Center across one or multiple repositories (includes local AI cost telemetry by default; pass `--no-usage` for a shareable memory-only board):
+### 2. Static Workspace Brain + AI Usage Board (`tools/project-brain-board.js`)
+Generates an offline self-contained HTML dashboard across one or multiple repositories using a **3-tier universal memory discovery engine**:
+1. **Tier 1 (`BRAIN`):** Structured Project Brain (`docs/journal/`, `docs/decisions/`, `docs/bugs/`, `docs/plan/STATUS.md`).
+2. **Tier 2 (`DOCS`, zero-config):** Automatically discovers `AGENTS.md`, `CLAUDE.md`, `*STATUS*`, `*PLAN*`, `*HANDOFF*`, `CHANGELOG.md`, `adr/`, `notes/`, `memory/`, `docs/` in any repo—even without `project-brain` installed.
+3. **Tier 3 (`.brain.json`):** Optional custom per-repo folder map.
+
+Features `Neural Prism` SVG branding & live favicon, sidebar project filter, and **`Ctrl+K` quick jump palette**. Pass `--no-usage` for a shareable memory-only snapshot:
 
 ```bash
 node tools/project-brain-board.js /path/to/repo --out .local/project-brain-board.html

@@ -112,18 +112,21 @@ function getActiveRepoDirs(projectDirs) {
 
 function fingerprintRepos(parts, projectDirs) {
   for (const repoDir of getActiveRepoDirs(projectDirs)) {
-    for (const rootDoc of ['AGENTS.md', 'CLAUDE.md', 'GLOSSARY.md']) {
-      const f = join(repoDir, rootDoc);
-      if (existsSync(f)) {
-        try {
+    try {
+      for (const entry of readdirSync(repoDir, { withFileTypes: true })) {
+        if (!entry.isFile() || entry.isSymbolicLink()) continue;
+        if (entry.name === '.brain.json' || /\.md$/i.test(entry.name)) {
+          const f = join(repoDir, entry.name);
           const s = statSync(f);
           parts.push(`${f}:${s.size}:${Math.round(s.mtimeMs)}`);
-        } catch {
-          // Ignore transient stat error
         }
       }
+    } catch {
+      // Ignore inaccessible repo root
     }
-    fingerprintDir(join(repoDir, 'docs'), (n) => n.endsWith('.md'), parts);
+    for (const sub of ['docs', 'bench', 'notes', 'adr', 'decisions', 'memory']) {
+      fingerprintDir(join(repoDir, sub), (n) => /\.md$/i.test(n), parts);
+    }
   }
 }
 

@@ -11,8 +11,8 @@
 
 ## Tools & Scripts
 
-- [tools/project-brain-board.js](tools/project-brain-board.js): Zero-dependency local HTML dashboard scanning Project Brain repos (auto-discovering repos with `docs/` from usage logs) and rendering via `usage-report.mjs` (`--no-usage` omits telemetry)
-- [scripts/usage-report.mjs](scripts/usage-report.mjs): Streaming log parser & flagship unified Workspace Brain + AI Usage HTML/CSV/JSON generator for Claude Code + Antigravity
+- [tools/project-brain-board.js](tools/project-brain-board.js): Zero-dependency local HTML dashboard with 3-tier universal memory discovery (`BRAIN` / `DOCS` / `.brain.json`) rendered via `usage-report.mjs` (`--no-usage` omits telemetry)
+- [scripts/usage-report.mjs](scripts/usage-report.mjs): Streaming log parser & unified flagship dashboard (`Neural Prism + Brain` logo/favicon, `Ctrl+K` quick palette, sidebar filter, streamgraph, honeycomb heatmap) for Claude Code + Antigravity
 - [scripts/usage-live.mjs](scripts/usage-live.mjs): Real-time SSE server (`/` Overview, `/usage` Telemetry, `/brain` Memory Explorer, `/?mini=1` compact bar, `/api/health`, `/api/brain`, `/api/data`)
 - [scripts/install-autostart.ps1](scripts/install-autostart.ps1): Zero-admin Windows logon auto-start + self-healing `usage-watchdog.ps1` installer (`uninstall-autostart.ps1` removes cleanly)
 - [install.ps1](install.ps1): Cross-agent PowerShell installer (`-Target Antigravity|Claude|All`, `-Templates`, `-InstallScripts`, `-AutoStart`, `-Repos`, `-Skills`)
