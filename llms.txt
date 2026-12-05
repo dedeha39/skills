@@ -1,0 +1,21 @@
+# dedeha39/skills
+
+> Open-source, cross-agent skill suite for Google Antigravity, Claude Code, Codex, and Cursor: persistent repository memory (`project-brain`), end-of-session hygiene (`session-close`), and a live zero-dependency usage dashboard (`usage-report` + `usage-live.mjs`) covering both Claude Code and Antigravity.
+
+## Documentation & Skills
+
+- [README.md](README.md): Overview, skill catalog, installation (`npx skills` and `install.ps1`), live dashboard, Project Brain Board, and FAQ
+- [skills/project-brain/SKILL.md](skills/project-brain/SKILL.md): Persistent repository memory layout (`AGENTS.md`, `GLOSSARY.md`, append-only `journal/`, numbered `decisions/`, `bugs/`, `research/`, `STATUS.md` assumptions, `owner-preferences.md`, privacy guard)
+- [skills/session-close/SKILL.md](skills/session-close/SKILL.md): End-of-session / end-of-day memory closure protocol
+- [skills/usage-report/SKILL.md](skills/usage-report/SKILL.md): Claude Code + Antigravity usage dashboard & live SSE monitor skill
+
+## Tools & Scripts
+
+- [tools/project-brain-board.js](tools/project-brain-board.js): Zero-dependency local HTML board for Project Brain repositories
+- [scripts/usage-report.mjs](scripts/usage-report.mjs): Streaming log parser & Ponytail-style HTML/CSV/JSON dashboard generator for Claude Code + Antigravity
+- [scripts/usage-live.mjs](scripts/usage-live.mjs): Real-time SSE server (`http://localhost:3847` and `/?mini=1` compact bar)
+- [install.ps1](install.ps1): Cross-agent PowerShell installer (`-Target Antigravity|Claude|All`, `-Templates`, `-InstallScripts`, `-Skills`)
+
+## Companion App Pipeline
+
+- [dedeha39/app-factory](https://github.com/dedeha39/app-factory): Full 19-skill app engineering pipeline from idea to store release

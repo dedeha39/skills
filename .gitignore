@@ -1,0 +1,9 @@
+.private-terms.local
+node_modules/
+.local/
+usage-report.html
+usage-report.csv
+usage-summary.json
+.DS_Store
+Thumbs.db
+*.tmp

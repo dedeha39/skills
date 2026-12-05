@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+node scripts/check-private.js
+
+# Uncomment / set your project checks from day one:
+# npm run typecheck
+# npm run lint
+# npm test

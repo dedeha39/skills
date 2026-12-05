@@ -1,0 +1,5 @@
+{
+  "name": "usage-line",
+  "version": "0.1.0",
+  "description": "Claude Code prompt-band usage indicator: current session (main model vs sub-agents), plan limits, last 7 days and all time from usage-summary.json"
+}

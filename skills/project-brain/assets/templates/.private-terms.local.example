@@ -1,0 +1,5 @@
+# Copy this file to `.private-terms.local` (git-ignored) and add one term per line.
+# Example:
+# John Doe
+# my-personal-secret-codename
+# client-company-name

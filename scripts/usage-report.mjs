@@ -1,0 +1,810 @@
+// Unified AI Coding Usage Collector & Dashboard Renderer (zero dependencies, local-only).
+// Streams token usage from:
+//   1. Claude Code: %USERPROFILE%\.claude\projects\**\*.jsonl (~/.claude/projects)
+//   2. Antigravity: %USERPROFILE%\.gemini\antigravity\brain\*\.system_generated\logs\transcript.jsonl (~/.gemini/antigravity/brain)
+// Exports `collectUsage()`, `renderDashboardHtml(payload, { live })`, and `buildSummary(payload)`.
+// Usage: node usage-report.mjs [--out-dir <dir>]   (or double-click usage-report.cmd)
+import { createReadStream, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const CLAUDE_ROOT = join(homedir(), '.claude', 'projects');
+export const AGY_ROOT = join(homedir(), '.gemini', 'antigravity', 'brain');
+
+// USD per million tokens (public API list prices).
+// Anthropic cached 2026-11-03 (cache writes: 1.25x input 5m, 2x input 1h).
+// Gemini checked 2026-12-05 (Gemini 4 Neon & Hydrogen + 2.5 series).
+export const PRICES = {
+  'claude-fable-5-2': { in: 8, out: 40, read: 0.2 },
+  'claude-fable-5-1': { in: 10, out: 50, read: 0.25 },
+  'claude-fable-5': { in: 10, out: 50, read: 1.0 },
+  'claude-opus-5-5': { in: 4, out: 20, read: 0.2 },
+  'claude-opus-5': { in: 5, out: 25, read: 0.5 },
+  'claude-opus-4-8': { in: 5, out: 25, read: 0.5 },
+  'claude-opus-4-7': { in: 5, out: 25, read: 0.5 },
+  'claude-opus-4-6': { in: 5, out: 25, read: 0.5 },
+  'claude-opus-4-5': { in: 5, out: 25, read: 0.5 },
+  'claude-sonnet-5-5': { in: 2, out: 10, read: 0.1 },
+  'claude-sonnet-5': { in: 2, out: 10, read: 0.2 },
+  'claude-sonnet-4-6': { in: 3, out: 15, read: 0.3 },
+  'claude-sonnet-4-5': { in: 3, out: 15, read: 0.3 },
+  'claude-haiku-5-5': { in: 0.1, out: 0.5, read: 0.01 },
+  'claude-haiku-4-5': { in: 1, out: 5, read: 0.1 },
+  'gemini-4-neon': { in: 3, out: 15, read: 0.15 },
+  'gemini-4-hydrogen': { in: 1.5, out: 7.5, read: 0.075 },
+  'gemini-2.5-pro': { in: 1.25, out: 10, read: 0.125 },
+  'gemini-2.5-flash': { in: 0.3, out: 2.5, read: 0.03 },
+};
+
+const priceOf = (model) => {
+  if (PRICES[model]) return PRICES[model];
+  const key = Object.keys(PRICES).sort((a, b) => b.length - a.length).find((k) => model.startsWith(k));
+  return key ? PRICES[key] : null;
+};
+
+function* walkJsonl(dir) {
+  if (!existsSync(dir)) return;
+  let entries = [];
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of entries) {
+    const p = join(dir, name);
+    let s;
+    try {
+      s = statSync(p);
+    } catch {
+      continue;
+    }
+    if (s.isDirectory()) yield* walkJsonl(p);
+    else if (name.endsWith('.jsonl')) yield p;
+  }
+}
+
+const claudeProjectName = (file) => {
+  const folder = file.slice(CLAUDE_ROOT.length + 1).split(/[\\/]/)[0] || 'unknown';
+  const m =
+    folder.match(/-Desktop-(.+)$/) ||
+    folder.match(/^[A-Za-z]--Users-[^-]+-(.+)$/) ||
+    folder.match(/^-Users-[^-]+-(.+)$/) ||
+    folder.match(/^-home-[^-]+-(.+)$/);
+  let p = m ? m[1] : folder;
+  p = p.replace(/--claude-worktrees-.*$/, ' (worktree)');
+  return p || 'unknown';
+};
+
+function inferAgyProject(convId, text) {
+  if (text) {
+    const m =
+      text.match(/(?:[A-Za-z]:[\\/]|\/)Users[\\/][^\\/\r\n]+[\\/](?:Desktop|Projects|repos|src|workspace|dev)[\\/]([^\\/\r\n"'`\s<>]+)/i) ||
+      text.match(/\/home\/[^/\r\n]+\/(?:Desktop|Projects|repos|src|workspace|dev)\/([^/\r\n"'`\s<>]+)/i);
+    if (m && m[1]) return m[1];
+  }
+  return `antigravity-${convId.slice(0, 8)}`;
+}
+
+const groupBy = (list, keyFn) => {
+  const g = new Map();
+  for (const r of list) {
+    const k = keyFn(r);
+    const a = g.get(k) || { key: k, calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
+    a.calls++;
+    a.input += r.input;
+    a.output += r.output;
+    a.cacheRead += r.cacheRead;
+    a.cacheWrite += r.cacheWrite;
+    a.cost += r.cost;
+    g.set(k, a);
+  }
+  return [...g.values()];
+};
+
+const csvField = (v) => {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export async function collectUsage() {
+  const byCall = new Map();
+  let anonymousSeq = 0;
+
+  for (const f of walkJsonl(CLAUDE_ROOT)) {
+    const project = claudeProjectName(f);
+    for await (const line of createInterface({ input: createReadStream(f, 'utf8'), crlfDelay: Infinity })) {
+      if (!line.includes('"usage"')) continue;
+      let o;
+      try {
+        o = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const m = o.message;
+      if (!m || !m.usage || !m.model || m.model === '<synthetic>') continue;
+      const ms = o.timestamp ? Date.parse(o.timestamp) : NaN;
+      if (!Number.isFinite(ms)) continue;
+
+      const u = m.usage;
+      const outTok = u.output_tokens ?? 0;
+      const rawId = m.id && o.requestId ? `${m.id}:${o.requestId}` : (m.id || o.requestId || '');
+      const key = rawId ? `cc|${project}|${rawId}` : `cc|anon:${anonymousSeq++}`;
+      const prev = byCall.get(key);
+      if (prev && prev.output >= outTok) continue;
+
+      const c5 = u.cache_creation?.ephemeral_5m_input_tokens ?? 0;
+      const c1 = u.cache_creation?.ephemeral_1h_input_tokens ?? 0;
+      const cw = u.cache_creation_input_tokens ?? 0;
+      const cache5m = c5 + c1 === 0 ? cw : c5;
+      const cache1h = c1;
+      const p = priceOf(m.model);
+      const input = u.input_tokens ?? 0;
+      const cacheRead = u.cache_read_input_tokens ?? 0;
+      const cost = p
+        ? (input * p.in + outTok * p.out + cacheRead * p.read + cache5m * p.in * 1.25 + cache1h * p.in * 2) / 1e6
+        : 0;
+
+      byCall.set(key, {
+        agent: 'Claude Code',
+        day: new Date(ms).toLocaleDateString('sv-SE'),
+        project,
+        model: m.model,
+        input,
+        output: outTok,
+        cacheRead,
+        cacheWrite: cache5m + cache1h,
+        cost,
+        priced: !!p,
+        sidechain: !!o.isSidechain,
+      });
+    }
+  }
+
+  if (existsSync(AGY_ROOT)) {
+    let convDirs = [];
+    try {
+      convDirs = readdirSync(AGY_ROOT, { withFileTypes: true }).filter((d) => d.isDirectory());
+    } catch {
+      convDirs = [];
+    }
+    for (const d of convDirs) {
+      const convId = d.name;
+      const logPath = join(AGY_ROOT, convId, '.system_generated', 'logs', 'transcript.jsonl');
+      if (!existsSync(logPath)) continue;
+
+      let project = `antigravity-${convId.slice(0, 8)}`;
+      let inferred = false;
+
+      for await (const line of createInterface({ input: createReadStream(logPath, 'utf8'), crlfDelay: Infinity })) {
+        if (!line.trim()) continue;
+        let o;
+        try {
+          o = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (!inferred && typeof o.content === 'string') {
+          const guess = inferAgyProject(convId, o.content);
+          if (!guess.startsWith('antigravity-')) {
+            project = guess;
+            inferred = true;
+          }
+        }
+        if (o.input_tokens == null && o.output_tokens == null) continue;
+        const ms = o.created_at ? Date.parse(o.created_at) : NaN;
+        if (!Number.isFinite(ms)) continue;
+
+        const model = o.model || 'antigravity-unknown';
+        const input = o.input_tokens ?? 0;
+        const output = o.output_tokens ?? 0;
+        const cacheRead = o.cache_read_tokens ?? 0;
+        const key = o.step_index != null ? `agy|${convId}|${o.step_index}` : `agy|anon:${anonymousSeq++}`;
+        const prev = byCall.get(key);
+        if (prev && prev.output >= output) continue;
+
+        const p = priceOf(model);
+        const cost = p ? (input * p.in + output * p.out + cacheRead * p.read) / 1e6 : 0;
+        const isSub = typeof o.source === 'string' && /subagent/i.test(o.source);
+
+        byCall.set(key, {
+          agent: 'Antigravity',
+          day: new Date(ms).toLocaleDateString('sv-SE'),
+          project,
+          model,
+          input,
+          output,
+          cacheRead,
+          cacheWrite: 0,
+          cost,
+          priced: !!p,
+          sidechain: isSub,
+        });
+      }
+    }
+  }
+
+  const rows = [...byCall.values()];
+  const csv = ['agent,day,project,model,calls,input,output,cache_read,cache_write,cost_usd'];
+  const dailyBreakdown = groupBy(rows, (r) => `${r.agent}\u0000${r.day}\u0000${r.project}\u0000${r.model}`).sort((x, y) =>
+    x.key.localeCompare(y.key)
+  );
+  const compactSeries = [];
+  for (const a of dailyBreakdown) {
+    const [ag, d, p, m] = a.key.split('\u0000');
+    csv.push([ag, d, p, m, a.calls, a.input, a.output, a.cacheRead, a.cacheWrite, a.cost.toFixed(4)].map(csvField).join(','));
+    compactSeries.push({
+      ag,
+      d,
+      p,
+      m,
+      c: a.calls,
+      in: a.input,
+      out: a.output,
+      cr: a.cacheRead,
+      cw: a.cacheWrite,
+      usd: Number(a.cost.toFixed(6)),
+    });
+  }
+
+  const today = new Date().toLocaleDateString('sv-SE');
+  const since7 = new Date(Date.now() - 6 * 864e5).toLocaleDateString('sv-SE');
+  const sumCost = (list) => list.reduce((s, r) => s + r.cost, 0);
+  const ccRows = rows.filter((r) => r.agent === 'Claude Code');
+  const agyRows = rows.filter((r) => r.agent === 'Antigravity');
+
+  const summary = {
+    generatedAt: new Date().toISOString(),
+    total: sumCost(ccRows),
+    last7: sumCost(ccRows.filter((r) => r.day >= since7)),
+    today: sumCost(ccRows.filter((r) => r.day === today)),
+    last7Agents: sumCost(ccRows.filter((r) => r.day >= since7 && r.sidechain)),
+    antigravity: {
+      total: sumCost(agyRows),
+      last7: sumCost(agyRows.filter((r) => r.day >= since7)),
+      today: sumCost(agyRows.filter((r) => r.day === today)),
+      calls: agyRows.length,
+    },
+    combined: {
+      total: sumCost(rows),
+      last7: sumCost(rows.filter((r) => r.day >= since7)),
+      today: sumCost(rows.filter((r) => r.day === today)),
+      calls: rows.length,
+    },
+  };
+
+  const unpriced = [...new Set(rows.filter((r) => !r.priced).map((r) => r.model))];
+  const agentSplit = groupBy(rows, (r) => `${r.agent}\u0000${r.day}\u0000${r.project}\u0000${r.sidechain ? 'Sub-agents' : 'Main chat'}`).map((a) => {
+    const [ag, d, p, who] = a.key.split('\u0000');
+    return { ag, d, p, who, c: a.calls, in: a.input, out: a.output, cr: a.cacheRead, cw: a.cacheWrite, usd: Number(a.cost.toFixed(6)) };
+  });
+
+  const payload = {
+    generatedAt: summary.generatedAt,
+    today,
+    since7,
+    unpriced,
+    rows: compactSeries,
+    whoRows: agentSplit,
+  };
+
+  return {
+    payload,
+    summary,
+    csvText: csv.join('\n') + '\n',
+    stats: {
+      daysCount: new Set(rows.map((r) => r.day)).size,
+      ccCalls: ccRows.length,
+      ccUsd: sumCost(ccRows),
+      agyCalls: agyRows.length,
+      agyUsd: sumCost(agyRows),
+      totalCalls: rows.length,
+      totalUsd: sumCost(rows),
+    },
+  };
+}
+
+export function renderDashboardHtml(payload, { live = false } = {}) {
+  const PALETTE = ['#5fe08a', '#7c8cff', '#2fd4c0', '#ff8a3d', '#ff6fb5', '#ffd166', '#4cc3ff', '#b26bff'];
+  const LIGHT_VARS = 'color-scheme:light;--bg:#f5f5f3;--panel:#fff;--card:#fff;--line:#ebeae6;--line2:#dedcd6;--text:#1d1c1a;--muted:#77756f;--faint:#a9a7a0;--track:#f2f1ed;--segOn:#fff;--tip:#1d1c1a;--tipText:#fff;--ok:#2f7d3b;--okbg:#e8f5e9;--bad:#b4401b;--badbg:#fcebe4;--empty:#eeede9;--tint:.12;--glow:.45;--shadow:0 1px 2px rgba(25,25,15,.05)';
+  const MONO = '"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace';
+  const CSS = `:root{color-scheme:dark;--bg:#060606;--panel:#0c0c0c;--card:linear-gradient(180deg,#0f0f0f,#090909);--line:#1c1c1b;--line2:#262624;--text:#f3f2ee;--muted:#8d8b84;--faint:#5e5c55;--track:#141413;--segOn:#1f1f1d;--tip:#050505;--tipText:#f3f2ee;--ok:#5fe08a;--okbg:#122016;--bad:#ff6b5b;--badbg:#2a1210;--empty:#151514;--tint:.2;--glow:1;--shadow:inset 0 1px 0 rgba(255,255,255,.035),0 20px 50px rgba(0,0,0,.35)}
+:root[data-theme=light]{${LIGHT_VARS}}
+@media (prefers-color-scheme:light){:root[data-theme=system]{${LIGHT_VARS}}}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.num{font-family:${MONO};font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.app{display:grid;grid-template-columns:256px minmax(0,1fr);min-height:100vh}
+.side{border-right:1px solid var(--line);padding:24px 16px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;font:600 15px/1 ${MONO};padding:0 10px 22px}
+.brand-mark{width:11px;height:11px;border-radius:3px;background:#5fe08a;box-shadow:0 0 12px #5fe08a}
+.side-label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:6px 10px}
+#projects{overflow-y:auto;flex:1}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--muted);font:inherit;padding:8px 10px;border-radius:10px;cursor:pointer;text-align:left}
+.nav-item .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-item:hover,.nav-item.on{background:var(--track);color:var(--text)}
+.nav-item .n{font:12px ${MONO};color:var(--faint)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--c);box-shadow:0 0 10px var(--c)}
+.side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--faint);padding:12px 4px 0 10px;border-top:1px solid var(--line)}.foot-text{flex:1;min-width:0}.foot-sep{width:1px;align-self:stretch;margin:4px 0;background:var(--line)}
+.theme{display:grid;place-items:center;width:34px;height:34px;flex:none;border:0;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer}.theme:hover{background:var(--track);color:var(--text)}.theme svg{display:none}.theme[data-choice=system] .i-system,.theme[data-choice=light] .i-light,.theme[data-choice=dark] .i-dark{display:block}
+main{padding:26px 32px 56px;min-width:0;max-width:1400px;width:100%;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+.crumb{color:var(--faint);font-size:13px;display:flex;align-items:center;gap:10px}.crumb b{color:var(--muted);font-weight:500}
+.live-pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;background:var(--okbg);color:var(--ok);font:600 11px ${MONO}}
+.live-dot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+h1{margin:2px 0 0;font-size:26px;font-weight:650;letter-spacing:-.02em}.top p{margin:4px 0 0;color:var(--muted);font-size:13px;max-width:760px}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--track);border:1px solid var(--line);border-radius:12px;padding:3px;flex:none}
+.seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:6px 12px;border-radius:9px;cursor:pointer}
+.seg button.on{background:var(--segOn);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px var(--line2)}
+.btn{border:1px solid var(--line2);background:var(--track);color:var(--text);font:inherit;font-size:13px;padding:8px 14px;border-radius:11px;cursor:pointer}.btn:hover{border-color:var(--faint)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.kpi{padding:18px 20px 0;position:relative;overflow:hidden}
+.kpi::after{content:"";position:absolute;left:0;right:0;bottom:0;height:75%;background:radial-gradient(120% 100% at 50% 135%,var(--k),transparent 70%);opacity:var(--tint);pointer-events:none}
+.kpi-label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.kpi-label::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--k);box-shadow:0 0 10px var(--k)}
+.kpi-value{font-size:30px;margin-top:4px;white-space:nowrap}
+.delta{font:12px ${MONO};margin-left:8px;vertical-align:6px}.up{color:var(--ok)}.down{color:var(--bad)}
+.kpi-note{color:var(--faint);font-size:12px}
+.spark{display:block;width:calc(100% + 40px);height:58px;margin:10px -20px 0;position:relative;z-index:1}
+.glow-line{opacity:calc(var(--glow) * .8)}
+.chart-card{padding:22px 24px 18px;margin-bottom:14px}
+.chart-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.label{color:var(--muted);font-size:13px}.big{font-size:38px;line-height:1.15;margin-top:2px}
+.chart-wrap{position:relative;margin-top:6px}
+#stream{display:block;width:100%;height:320px;overflow:visible}
+.axis{fill:var(--faint);font:11px ${MONO}}.base{stroke:var(--line2)}.empty-chart{fill:var(--faint);font-size:13px}
+.glow{opacity:calc(var(--glow) * .14)}.top-line{stroke:var(--text);stroke-opacity:.35;fill:none}
+.hover-line{stroke:var(--text);stroke-opacity:.5}
+.tip{position:absolute;pointer-events:none;background:var(--tip);color:var(--tipText);border:1px solid var(--line2);border-radius:12px;padding:7px 11px;font-size:12px;transform:translate(-50%,calc(-100% - 12px));white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.tip-date{opacity:.65}.tip-value{font:600 13px ${MONO}}
+.legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:var(--track);border:1px solid var(--line);color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.chip .x{color:var(--faint)}.chip[aria-pressed=false]{opacity:.45}
+.grid2{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px;align-items:start}
+.list{padding:20px 0 10px}
+.list-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 22px 14px;flex-wrap:wrap}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:5px 10px;border-radius:8px;cursor:pointer}
+.tab.on{background:var(--track);color:var(--text);border-color:var(--line2)}
+.search{display:flex;align-items:center;gap:8px;background:var(--track);border:1px solid var(--line);border-radius:10px;padding:6px 10px;width:210px;color:var(--faint)}
+.search input{border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:13px;width:100%}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-weight:400;color:var(--faint);font-size:12px;padding:0 10px 10px;white-space:nowrap}
+th:first-child,td:first-child{padding-left:22px}th:last-child,td:last-child{padding-right:22px}
+td{padding:10px 10px;border-top:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+th.r,td.r{text-align:right}
+td.name{white-space:normal;min-width:140px;width:100%;max-width:0}.task{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:3px;border-radius:2px;margin-top:5px;background:linear-gradient(90deg,var(--c),transparent)}
+td.empty{text-align:center;color:var(--faint);padding:32px}
+.heat{padding:20px 22px}.sub{font-size:12px;color:var(--faint)}
+#heat{display:block;width:100%;height:auto}.cell-empty{fill:var(--empty)}.glow-cell{opacity:calc(var(--glow) * .45)}.day{fill:var(--faint);font:12px ${MONO}}
+.heroes{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}.hero-label{color:var(--muted);font-size:12px}.hero-value{font-size:28px;margin-top:4px;white-space:nowrap}.hero-sub{font-size:12px;color:var(--faint);margin-top:2px}.hero-sub b{color:var(--ok);font-weight:500;margin-right:6px}
+#facts{margin-top:14px}.fact{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);color:var(--muted);font-size:13px}.fact .num{color:var(--text)}
+.mini-bar{display:none;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);font:13px ${MONO};flex-wrap:wrap}
+.mini-stats{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+body.mini-mode .app{display:none}
+body.mini-mode .mini-bar{display:flex}
+dialog{border:1px solid var(--line);border-radius:18px;padding:0;background:var(--panel);color:var(--text);box-shadow:0 24px 70px rgba(0,0,0,.4);width:min(840px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dlg-actions{display:flex;gap:8px}.dlg-body{padding:18px}.dlg-body svg{width:100%;height:auto;display:block;border-radius:12px}
+@media (max-width:1360px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1100px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line)}
+.side-label,.foot-text,.foot-sep{display:none}.side-foot{margin:0 0 0 auto;padding:0;border:0}.brand{padding:2px 10px}#projects{display:flex;gap:4px;flex-wrap:wrap}.nav-item{width:auto}
+main{padding:16px}.search{width:160px}.big{font-size:30px}}
+@media (max-width:520px){.kpis{grid-template-columns:minmax(0,1fr)}.list-head{flex-wrap:wrap}.search{width:100%}}`;
+
+  const CLIENT_JS = `(function(){
+var D=JSON.parse(document.getElementById('usage-data').textContent);
+var IS_LIVE=${live ? 'true' : 'false'};
+var allRows=D.rows,allWho=D.whoRows,now=Date.parse(D.generatedAt),DAY=86400000,NS='http://www.w3.org/2000/svg';
+var PALETTE=${JSON.stringify(PALETTE)};
+var state={agent:'',project:'',metric:'cost',period:30,tab:'projects',q:'',hidden:{}};
+var KPI=[['cost','#ffd166','#ff8a3d'],['tokens','#ff6fb5','#b26bff'],['calls','#4cc3ff','#7c8cff'],['cache','#2fd4c0','#5fe08a']];
+var MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function byId(id){return document.getElementById(id);}
+function h(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e;}
+function svg(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(p)p.append(e);return e;}
+function two(n){return (n<10?'0':'')+n;}
+function dayKey(ms){var d=new Date(ms);return d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate());}
+function shortDate(k){return MONTHS[+k.slice(5,7)-1]+' '+ +k.slice(8,10);}
+function tok(n){return n<1000?String(Math.round(n)):n<1e6?(n/1e3).toFixed(1)+'k':n<1e9?(n/1e6).toFixed(1)+'M':(n/1e9).toFixed(2)+'B';}
+function money(n){return '$'+(n>=100?n.toLocaleString('en-US',{maximumFractionDigits:0}):n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}));}
+function add(a,b){return a+b;}
+function rowTokens(r){return r.in+r.out+r.cr+r.cw;}
+var METRICS={
+  cost:{label:'API-equivalent cost',pick:function(r){return r.usd;},fmt:money},
+  tokens:{label:'Total tokens',pick:rowTokens,fmt:tok},
+  calls:{label:'Model calls',pick:function(r){return r.c;},fmt:function(n){return Math.round(n).toLocaleString('en-US');}}
+};
+function agentRows(){return state.agent?allRows.filter(function(r){return r.ag===state.agent;}):allRows;}
+function agentWho(){return state.agent?allWho.filter(function(r){return r.ag===state.agent;}):allWho;}
+function projectNames(){
+  var tot={};agentRows().forEach(function(r){tot[r.p]=(tot[r.p]||0)+r.usd;});
+  return Object.keys(tot).sort(function(a,b){return tot[b]-tot[a];});
+}
+function colorOf(name){var ns=projectNames(),idx=ns.indexOf(name);return PALETTE[(idx<0?0:idx)%PALETTE.length];}
+function scope(){var r=agentRows();return state.project?r.filter(function(x){return x.p===state.project;}):r;}
+function firstDay(list){return list.reduce(function(m,r){return !m||r.d<m?r.d:m;},'');}
+function span(){
+  if(state.period)return state.period;
+  var f=firstDay(scope());
+  return f?Math.max(7,Math.round((now-new Date(f+'T00:00').getTime())/DAY)+1):30;
+}
+function days(n){var out=[];for(var i=n-1;i>=0;i--)out.push(dayKey(now-i*DAY));return out;}
+function inDays(list,keys){var set={};keys.forEach(function(k){set[k]=1;});return list.filter(function(r){return !!set[r.d];});}
+function perDay(list,keys,pick){
+  var m={};list.forEach(function(r){m[r.d]=(m[r.d]||0)+pick(r);});
+  return keys.map(function(k){return m[k]||0;});
+}
+function total(list,pick){return list.reduce(function(s,r){return s+pick(r);},0);}
+function avg(values,r){return values.map(function(_,i){var a=values.slice(Math.max(0,i-r),i+r+1);return a.reduce(add,0)/a.length;});}
+function smooth(p){
+  var n=p.length,m=[],d='M'+p[0][0].toFixed(1)+','+p[0][1].toFixed(1);
+  function slope(i){return (p[i+1][1]-p[i][1])/(p[i+1][0]-p[i][0]);}
+  if(n<3)return n<2?d:d+'L'+p[1][0].toFixed(1)+','+p[1][1].toFixed(1);
+  for(var i=1;i<n-1;i++){var s0=slope(i-1),s1=slope(i);m[i]=(Math.sign(s0)+Math.sign(s1))*Math.min(Math.abs(s0),Math.abs(s1),Math.abs(s0+s1)/4)||0;}
+  m[0]=(3*slope(0)-m[1])/2;m[n-1]=(3*slope(n-2)-m[n-2])/2;
+  for(i=0;i<n-1;i++){var dx=(p[i+1][0]-p[i][0])/3;d+='C'+(p[i][0]+dx).toFixed(1)+','+(p[i][1]+m[i]*dx).toFixed(1)+' '+(p[i+1][0]-dx).toFixed(1)+','+(p[i+1][1]-m[i+1]*dx).toFixed(1)+' '+p[i+1][0].toFixed(1)+','+p[i+1][1].toFixed(1);}
+  return d;
+}
+function gradient(parent,id,x2,y2,stops){var g=svg('linearGradient',{id:id,gradientUnits:'userSpaceOnUse',x1:0,y1:0,x2:x2,y2:y2},parent);stops.forEach(function(s){svg('stop',{offset:s[0],'stop-color':s[1],'stop-opacity':s[2]},g);});}
+function blur(parent,id,sd){svg('feGaussianBlur',{stdDeviation:sd},svg('filter',{id:id,x:'-20%',y:'-50%',width:'140%',height:'200%'},parent));}
+
+function sidebar(){
+  var nav=byId('projects');nav.textContent='';
+  var base=agentRows(),ns=projectNames();
+  if(state.project&&ns.indexOf(state.project)<0)state.project='';
+  var callCounts={};base.forEach(function(r){callCounts[r.p]=(callCounts[r.p]||0)+r.c;});
+  var totalCalls=base.reduce(function(s,r){return s+r.c;},0);
+  [['','All projects',totalCalls]].concat(ns.map(function(n){return [n,n,callCounts[n]||0];})).forEach(function(p){
+    var b=h('button','nav-item'+(state.project===p[0]?' on':''));b.type='button';b.title=p[1];
+    if(p[0]){var d=h('span','dot');d.style.setProperty('--c',colorOf(p[0]));b.append(d);}
+    b.append(h('span','name',p[1]),h('span','n',tok(p[2])));
+    b.onclick=function(){state.project=p[0];state.hidden={};render();};
+    nav.append(b);
+  });
+}
+
+function header(){
+  var list=scope(),ag=state.agent||'All Agents',name=state.project||'All projects',f=firstDay(list),calls=total(list,function(r){return r.c;});
+  byId('crumb-text').textContent=ag+' / '+name;byId('title').textContent=name;
+  var msg=calls.toLocaleString('en-US')+' model calls'+(f?' since '+shortDate(f)+', '+f.slice(0,4):'')+'. API-equivalent list prices (on a flat plan you pay your subscription, not this figure).';
+  if(D.unpriced.length)msg+=' Unpriced models ($0): '+D.unpriced.join(', ')+'.';
+  byId('subtitle').textContent=msg;
+}
+
+function renderMini(){
+  var todayRows=allRows.filter(function(r){return r.d===D.today;});
+  var todayUsd=total(todayRows,function(r){return r.usd;});
+  var agyToday=total(todayRows.filter(function(r){return r.ag==='Antigravity';}),function(r){return r.usd;});
+  var agyCalls=total(todayRows.filter(function(r){return r.ag==='Antigravity';}),function(r){return r.c;});
+  var ccToday=total(todayRows.filter(function(r){return r.ag==='Claude Code';}),function(r){return r.usd;});
+  var ccCalls=total(todayRows.filter(function(r){return r.ag==='Claude Code';}),function(r){return r.c;});
+  var last7Usd=total(inDays(allRows,days(7)),function(r){return r.usd;});
+  var box=byId('mini-stats');box.textContent='';
+  box.append(
+    h('span','','Today '+money(todayUsd)),
+    h('span','','Antigravity '+money(agyToday)+' ('+agyCalls+')'),
+    h('span','','Claude Code '+money(ccToday)+' ('+ccCalls+')'),
+    h('span','','7d '+money(last7Usd)),
+    h('span','sub','Updated '+D.generatedAt.slice(11,19)+'Z')
+  );
+}
+
+function sparkline(values,i,k){
+  var W=300,H=58,s=svg('svg',{viewBox:'0 0 300 58',preserveAspectRatio:'none','class':'spark','aria-hidden':'true'});
+  var vals=values.length>14?avg(values,2):values,max=Math.max.apply(null,vals.concat([0]));
+  if(max<=0)return s;
+  var defs=svg('defs',{},s);gradient(defs,'kl'+i,W,0,[[0,k[1],1],[1,k[2],1]]);gradient(defs,'kf'+i,0,H,[[0,k[2],.38],[1,k[1],0]]);blur(defs,'kg'+i,5);
+  var line=smooth(vals.map(function(v,j){return [j*W/Math.max(1,vals.length-1),H-6-v/max*(H-16)];}));
+  svg('path',{d:line+'L'+W+','+H+'L0,'+H+'Z',fill:'url(#kf'+i+')'},s);
+  svg('path',{d:line,fill:'none',stroke:'url(#kl'+i+')','stroke-width':2,filter:'url(#kg'+i+')','class':'glow-line','vector-effect':'non-scaling-stroke'},s);
+  svg('path',{d:line,fill:'none',stroke:'url(#kl'+i+')','stroke-width':1.8,'vector-effect':'non-scaling-stroke'},s);
+  return s;
+}
+
+function kpis(){
+  var list=scope(),n=span(),keys=days(n),wrap=byId('kpis');wrap.textContent='';
+  var cur=inDays(list,keys),prev=state.period?inDays(list,days(2*n).slice(0,n)):[];
+  var cacheShare=function(l){var t=total(l,rowTokens);return t>0?total(l,function(r){return r.cr;})/t*100:0;};
+  var defs=[
+    {k:KPI[0],label:'API-equivalent cost',val:money(total(cur,METRICS.cost.pick)),cur:total(cur,METRICS.cost.pick),prev:total(prev,METRICS.cost.pick),series:perDay(list,keys,METRICS.cost.pick)},
+    {k:KPI[1],label:'Total tokens',val:tok(total(cur,rowTokens)),cur:total(cur,rowTokens),prev:total(prev,rowTokens),series:perDay(list,keys,rowTokens)},
+    {k:KPI[2],label:'Model calls',val:total(cur,function(r){return r.c;}).toLocaleString('en-US'),cur:total(cur,function(r){return r.c;}),prev:total(prev,function(r){return r.c;}),series:perDay(list,keys,function(r){return r.c;})},
+    {k:KPI[3],label:'Cache read share',val:cacheShare(cur).toFixed(1)+'%',cur:cacheShare(cur),prev:cacheShare(prev),series:keys.map(function(dk){return cacheShare(cur.filter(function(r){return r.d===dk;}));})}
+  ];
+  defs.forEach(function(item,i){
+    var card=h('div','card kpi'),val=h('div','kpi-value num',item.val);card.style.setProperty('--k',item.k[2]);
+    if(state.period&&item.prev>0){var pct=Math.round((item.cur-item.prev)/item.prev*100);val.append(h('span','delta '+(pct>=0?'up':'down'),(pct>=0?'↑':'↓')+Math.abs(pct)+'%'));}
+    var note=!state.period?'all time':item.prev>0?'vs previous '+n+' days':'last '+n+' days';
+    card.append(h('div','kpi-label',item.label),val,h('div','kpi-note',note),sparkline(item.series,i,item.k));
+    wrap.append(card);
+  });
+}
+
+function chart(){
+  var list=scope(),n=span(),keys=days(n),M=METRICS[state.metric],box=byId('stream'),tip=byId('tip');tip.hidden=true;
+  var W=Math.max(320,Math.round(box.getBoundingClientRect().width)||900),H=320,top=58,base=268;
+  box.setAttribute('viewBox','0 0 '+W+' '+H);box.textContent='';
+  var defs=svg('defs',{},box);blur(defs,'sglow',10);
+  var ns=projectNames(),shown=ns.filter(function(p){return (!state.project||p===state.project)&&list.some(function(r){return r.p===p;});});
+  var projects=shown.filter(function(p){return !state.hidden[p];});
+  var cur=inDays(list,keys).filter(function(r){return !state.hidden[r.p];});
+  byId('chart-sub').textContent=M.label+(state.period?', last '+n+' days':', all time');
+  byId('chart-total').textContent=M.fmt(total(cur,M.pick));
+  legend(shown);
+  var x=function(i){return n>1?i*W/(n-1):W/2;};
+  svg('line',{x1:0,x2:W,y1:base+20,y2:base+20,'class':'base'},box);
+  for(var w=0,step=Math.max(1,Math.ceil(n/6));w<n;w+=step)svg('text',{x:x(w),y:H-6,'class':'axis','text-anchor':w?'middle':'start'},box).textContent=shortDate(keys[w]);
+  var layers=projects.map(function(p){return perDay(cur.filter(function(r){return r.p===p;}),keys,M.pick);});
+  var totals=keys.map(function(_,i){return layers.reduce(function(a,r){return a+r[i];},0);});
+  var max=Math.max.apply(null,totals.concat([0]));
+  if(max<=0){svg('text',{x:W/2,y:(top+base)/2,'text-anchor':'middle','class':'empty-chart'},box).textContent='No usage in this period';return;}
+  var y=function(v){return base-v/max*(base-top);},acc=keys.map(function(){return 0;}),shapes=[];
+  layers.forEach(function(r,li){
+    var lower=acc,upper=acc.map(function(a,i){return a+r[i];}),c=colorOf(projects[li]);acc=upper;
+    gradient(defs,'sf'+li,0,base,[[0,c,.95],[1,c,.55]]);
+    var up=smooth(upper.map(function(v,i){return [x(i),y(v)];})),low=smooth(lower.map(function(v,i){return [x(i),y(v)];}).reverse());
+    shapes.push({d:up+'L'+low.slice(1)+'Z',fill:'url(#sf'+li+')',top:up});
+  });
+  var last=shapes[shapes.length-1];
+  svg('path',{d:last.top+'L'+W+','+base+'L0,'+base+'Z',fill:'#5fe08a',filter:'url(#sglow)','class':'glow'},box);
+  shapes.forEach(function(s){svg('path',{d:s.d,fill:s.fill},box);});
+  svg('path',{d:last.top,'class':'top-line','stroke-width':1.2},box);
+  var hover=svg('line',{y1:top-12,y2:base,'class':'hover-line',visibility:'hidden'},box);
+  box.onmousemove=function(e){
+    var r=box.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left)/r.width*(n-1))));
+    hover.setAttribute('x1',x(i));hover.setAttribute('x2',x(i));hover.setAttribute('visibility','visible');
+    tip.textContent='';tip.append(h('div','tip-date',shortDate(keys[i])),h('div','tip-value',M.fmt(totals[i])));
+    tip.style.left=x(i)/W*r.width+'px';tip.style.top=y(totals[i])/H*r.height+'px';tip.hidden=false;
+  };
+  box.onmouseleave=function(){hover.setAttribute('visibility','hidden');tip.hidden=true;};
+}
+
+function legend(shown){
+  var box=byId('legend');box.textContent='';if(shown.length<2)return;
+  shown.forEach(function(p){
+    var b=h('button','chip'),d=h('span','dot');b.type='button';b.setAttribute('aria-pressed',String(!state.hidden[p]));d.style.setProperty('--c',colorOf(p));
+    b.append(d,document.createTextNode(p),h('span','x',state.hidden[p]?'+':'×'));
+    b.onclick=function(){state.hidden[p]=!state.hidden[p];chart();card();};
+    box.append(b);
+  });
+}
+
+function groupRows(list,keyFn){
+  var m={};
+  list.forEach(function(r){
+    var k=keyFn(r);if(!m[k])m[k]={key:k,c:0,in:0,out:0,cr:0,cw:0,usd:0};
+    m[k].c+=r.c;m[k].in+=r.in;m[k].out+=r.out;m[k].cr+=r.cr;m[k].cw+=r.cw;m[k].usd+=r.usd;
+  });
+  return Object.keys(m).map(function(k){return m[k];});
+}
+
+function table(){
+  var body=byId('rows'),q=state.q.trim().toLowerCase();body.textContent='';
+  var keys=days(span()),whoSource=agentWho();
+  var baseList=state.tab==='who'?inDays(state.project?whoSource.filter(function(r){return r.p===state.project;}):whoSource,keys):inDays(scope(),keys);
+  var grouped=state.tab==='agents'?groupRows(baseList,function(r){return r.ag;}).sort(function(a,b){return b.usd-a.usd;})
+    :state.tab==='projects'?groupRows(baseList,function(r){return r.p;}).sort(function(a,b){return b.usd-a.usd;})
+    :state.tab==='models'?groupRows(baseList,function(r){return r.m;}).sort(function(a,b){return b.usd-a.usd;})
+    :state.tab==='who'?groupRows(baseList,function(r){return r.who;}).sort(function(a,b){return b.usd-a.usd;})
+    :groupRows(baseList,function(r){return r.d;}).sort(function(a,b){return b.key.localeCompare(a.key);});
+  var list=grouped.filter(function(x){return !q||x.key.toLowerCase().indexOf(q)>=0;});
+  byId('count').textContent=String(list.length);
+  byId('col-name').textContent=state.tab==='agents'?'Agent':state.tab==='projects'?'Project':state.tab==='models'?'Model':state.tab==='who'?'Who':'Day';
+  if(!list.length){var tr=h('tr'),td=h('td','empty','No matching records in this period.');td.colSpan=7;tr.append(td);body.append(tr);return;}
+  var maxUsd=Math.max.apply(null,list.map(function(x){return x.usd;}))||1;
+  list.forEach(function(x,idx){
+    var tr=h('tr'),name=h('td','name'),bar=h('div','bar');
+    var c=state.tab==='projects'?colorOf(x.key):PALETTE[idx%PALETTE.length];
+    bar.style.setProperty('--c',c);bar.style.width=Math.max(4,x.usd/maxUsd*100)+'%';
+    name.append(h('div','task',x.key),bar);
+    tr.append(name,h('td','r num',x.c.toLocaleString('en-US')),h('td','r num',tok(x.in)),h('td','r num',tok(x.out)),h('td','r num',tok(x.cr)),h('td','r num',tok(x.cw)),h('td','r num',money(x.usd)));
+    body.append(tr);
+  });
+}
+
+var HEAT=[[0,[58,48,120]],[.4,[150,45,112]],[.65,[235,72,58]],[.85,[255,140,60]],[1,[255,214,102]]];
+function heatColor(a){
+  for(var i=1;i<HEAT.length;i++)if(a<=HEAT[i][0]){var lo=HEAT[i-1],hi=HEAT[i],t=(a-lo[0])/(hi[0]-lo[0]);return 'rgb('+lo[1].map(function(c,j){return Math.round(c+(hi[1][j]-c)*t);}).join(',')+')';}
+  return 'rgb(255,214,102)';
+}
+function hex(cx,cy,r){var d='';for(var k=0;k<6;k++){var a=Math.PI/3*k-Math.PI/2;d+=(k?'L':'M')+(cx+r*Math.cos(a)).toFixed(1)+','+(cy+r*Math.sin(a)).toFixed(1);}return d+'Z';}
+
+function heat(){
+  var s=byId('heat'),list=scope(),keys=days(84),vals=perDay(list,keys,function(r){return r.usd;}),max=Math.max.apply(null,vals.concat([0]));
+  var r=17,w=Math.sqrt(3)*r,left=44,top=r+2,firstDow=new Date(now-83*DAY).getDay(),cols=Math.ceil((84+firstDow)/7);s.textContent='';
+  blur(svg('defs',{},s),'hglow',6);
+  var cells=keys.map(function(k,i){var pos=i+firstDow,row=pos%7;return {k:k,v:vals[i],a:max?vals[i]/max:0,cx:left+Math.floor(pos/7)*w+(row%2?w/2:0),cy:top+row*r*1.5};});
+  cells.forEach(function(c){if(c.a>.6)svg('path',{d:hex(c.cx,c.cy,r),fill:heatColor(c.a),filter:'url(#hglow)','class':'glow-cell'},s);});
+  cells.forEach(function(c){var p=svg('path',c.v?{d:hex(c.cx,c.cy,r-2),fill:heatColor(c.a)}:{d:hex(c.cx,c.cy,r-2),'class':'cell-empty'},s);svg('title',{},p).textContent=shortDate(c.k)+': '+money(c.v);});
+  ['Mon','Wed','Fri'].forEach(function(d,i){svg('text',{x:0,y:top+(1+2*i)*r*1.5+4,'class':'day'},s).textContent=d;});
+  var right=left+cols*w+w/2,ly=top+6*r*1.5+r+20,end=right-40;
+  svg('text',{x:end-4*15-14,y:ly+4,'text-anchor':'end','class':'day'},s).textContent='Less';
+  [.1,.3,.55,.8,1].forEach(function(a,i){svg('path',{d:hex(end-(4-i)*15,ly,6.5),fill:heatColor(a)},s);});
+  svg('text',{x:right,y:ly+4,'text-anchor':'end','class':'day'},s).textContent='More';
+  s.setAttribute('viewBox','0 0 '+Math.ceil(right+2)+' '+Math.ceil(ly+10));
+  var active=vals.filter(function(v){return v>0;}).length,run=0,longest=0,streak=0;
+  vals.forEach(function(v){run=v>0?run+1:0;longest=Math.max(longest,run);});
+  for(var j=vals[83]>0?83:82;j>=0&&vals[j]>0;j--)streak++;
+  byId('h-active').textContent=String(active);
+  var share=byId('h-active-sub');share.textContent='';share.append(h('b','',Math.round(active/84*100)+'%'),document.createTextNode('of the last 84 days'));
+  byId('h-streak').textContent=streak+(streak===1?' day':' days');
+  byId('h-streak-sub').textContent='longest '+longest+(longest===1?' day':' days');
+  var cur=inDays(list,days(span())),byDay={};cur.forEach(function(r){byDay[r.d]=(byDay[r.d]||0)+r.usd;});
+  var busiest=Object.keys(byDay).sort(function(a,b){return byDay[b]-byDay[a];})[0];
+  var ccUsd=total(cur.filter(function(r){return r.ag==='Claude Code';}),function(r){return r.usd;});
+  var agyUsd=total(cur.filter(function(r){return r.ag==='Antigravity';}),function(r){return r.usd;});
+  var facts=byId('facts');facts.textContent='';
+  [['Busiest day',busiest?shortDate(busiest)+' · '+money(byDay[busiest]):'–'],
+   ['Today',money(total(list.filter(function(r){return r.d===D.today;}),function(r){return r.usd;}))],
+   ['Claude Code / Antigravity',money(ccUsd)+' / '+money(agyUsd)],
+   ['Top model',groupRows(cur,function(r){return r.m;}).sort(function(a,b){return b.usd-a.usd;})[0]?.key||'–']].forEach(function(f){
+    var r=h('div','fact');r.append(h('span','',f[0]),h('span','num',f[1]));facts.append(r);
+  });
+}
+
+function card(){
+  var n=span(),keys=days(n),cur=inDays(scope(),keys).filter(function(r){return !state.hidden[r.p];});
+  var projects=projectNames().filter(function(p){return cur.some(function(r){return r.p===p;});});
+  byId('c-scope').textContent=(state.agent||'All Agents')+' · '+(state.project||projects.length+' projects')+' · '+(state.period?'last '+n+' days':'all time');
+  byId('c-cost').textContent=money(total(cur,function(r){return r.usd;}));
+  byId('c-tokens').textContent=tok(total(cur,rowTokens));
+  byId('c-calls').textContent=total(cur,function(r){return r.c;}).toLocaleString('en-US');
+  var crPct=total(cur,rowTokens)>0?(total(cur,function(r){return r.cr;})/total(cur,rowTokens)*100).toFixed(1)+'%':'0%';
+  byId('c-cache').textContent=crPct;
+  var g=byId('c-stream'),W=1200,base=600,topY=380;g.textContent='';
+  var layers=projects.map(function(p){return perDay(cur.filter(function(r){return r.p===p;}),keys,function(r){return r.usd;});});
+  var totals=keys.map(function(_,i){return layers.reduce(function(a,r){return a+r[i];},0);}),max=Math.max.apply(null,totals.concat([0]));
+  if(max<=0)return;
+  var x=function(i){return n>1?i*W/(n-1):W/2;},y=function(v){return base-v/max*(base-topY);},acc=keys.map(function(){return 0;}),shapes=[];
+  layers.forEach(function(r,li){var lower=acc,upper=acc.map(function(a,i){return a+r[i];});acc=upper;shapes.push({d:smooth(upper.map(function(v,i){return [x(i),y(v)];}))+'L'+smooth(lower.map(function(v,i){return [x(i),y(v)];}).reverse()).slice(1)+'Z',c:colorOf(projects[li])});});
+  shapes.forEach(function(s){svg('path',{d:s.d,fill:s.c,'fill-opacity':.72},g);});
+}
+
+function render(){sidebar();header();renderMini();kpis();chart();table();heat();card();}
+function download(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();}
+function cardText(){return new XMLSerializer().serializeToString(byId('card'));}
+function saveSvg(){download(new Blob([cardText()],{type:'image/svg+xml'}),'ai-usage-card.svg');}
+function savePng(){
+  var img=new Image();
+  img.onload=function(){try{var c=document.createElement('canvas');c.width=1200;c.height=630;c.getContext('2d').drawImage(img,0,0);c.toBlob(function(b){b?download(b,'ai-usage-card.png'):saveSvg();});}catch{saveSvg();}};
+  img.onerror=saveSvg;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(cardText());
+}
+function setMini(on){document.body.classList.toggle('mini-mode',on);}
+if(new URLSearchParams(location.search).get('mini')==='1')setMini(true);
+byId('mini-btn').onclick=function(){setMini(true);};
+byId('expand-btn').onclick=function(){setMini(false);chart();};
+byId('q').addEventListener('input',function(e){state.q=e.target.value;table();});
+document.querySelectorAll('[data-agent]').forEach(function(b){b.onclick=function(){state.agent=b.getAttribute('data-agent');state.hidden={};document.querySelectorAll('[data-agent]').forEach(function(x){x.classList.toggle('on',x===b);});render();};});
+document.querySelectorAll('[data-metric]').forEach(function(b){b.onclick=function(){state.metric=b.getAttribute('data-metric');document.querySelectorAll('[data-metric]').forEach(function(x){x.classList.toggle('on',x===b);});chart();};});
+document.querySelectorAll('[data-period]').forEach(function(b){b.onclick=function(){state.period=+b.getAttribute('data-period');document.querySelectorAll('[data-period]').forEach(function(x){x.classList.toggle('on',x===b);});render();};});
+document.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){state.tab=b.getAttribute('data-tab');document.querySelectorAll('[data-tab]').forEach(function(x){x.classList.toggle('on',x===b);});table();};});
+var rz;window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(chart,120);});
+byId('share').onclick=function(){byId('share-dialog').showModal();};
+byId('share-close').onclick=function(){byId('share-dialog').close();};
+byId('save-png').onclick=savePng;byId('save-svg').onclick=saveSvg;
+var THEMES=['dark','light','system'];
+function applyTheme(c){document.documentElement.setAttribute('data-theme',c);var b=byId('theme'),nx=THEMES[(THEMES.indexOf(c)+1)%3];b.setAttribute('data-choice',c);b.title='Theme: '+c+' (next: '+nx+')';}
+var saved='dark';try{saved=localStorage.getItem('ai-usage-theme')||'dark';}catch{}
+applyTheme(THEMES.indexOf(saved)>=0?saved:'dark');
+byId('theme').onclick=function(){var nx=THEMES[(THEMES.indexOf(byId('theme').getAttribute('data-choice'))+1)%3];applyTheme(nx);try{localStorage.setItem('ai-usage-theme',nx);}catch{}};
+if(IS_LIVE&&typeof EventSource!=='undefined'){
+  var es=new EventSource('/events');
+  es.onmessage=function(ev){
+    try{var next=JSON.parse(ev.data);D=next;allRows=D.rows;allWho=D.whoRows;now=Date.parse(D.generatedAt);render();}catch{}
+  };
+}
+render();
+})();`;
+
+  const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  const THEME_BTN = '<button type="button" class="theme" id="theme" data-choice="dark" aria-label="Switch theme"><svg class="i-system" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>';
+  const CARD_SVG = `<svg id="card" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" font-family="Inter,-apple-system,sans-serif"><rect width="1200" height="630" fill="#070707"/><g id="c-stream"></g><rect y="600" width="1200" height="30" fill="#070707"/><text x="72" y="96" font-family="${MONO}" font-size="28" font-weight="600" fill="#f3f2ee">ai usage board</text><text id="c-scope" x="1128" y="96" text-anchor="end" font-size="20" fill="#8d8b84"></text><text x="72" y="196" font-size="22" fill="#8d8b84">API-equivalent</text><text id="c-cost" x="66" y="292" font-family="${MONO}" font-size="104" font-weight="600" letter-spacing="-4" fill="#f3f2ee"></text><text x="760" y="172" font-size="20" fill="#8d8b84">Tokens</text><text id="c-tokens" x="1128" y="172" text-anchor="end" font-family="${MONO}" font-size="30" fill="#f3f2ee"></text><text x="760" y="228" font-size="20" fill="#8d8b84">Model Calls</text><text id="c-calls" x="1128" y="228" text-anchor="end" font-family="${MONO}" font-size="30" fill="#f3f2ee"></text><text x="760" y="284" font-size="20" fill="#8d8b84">Cache Read Share</text><text id="c-cache" x="1128" y="284" text-anchor="end" font-family="${MONO}" font-size="30" fill="#5fe08a"></text></svg>`;
+  const LIVE_BADGE = live ? '<span class="live-pill"><span class="live-dot"></span>LIVE</span>' : '';
+
+  return `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Usage Board${live ? ' (LIVE)' : ''} — Claude Code + Antigravity</title><style>${CSS}</style></head><body>
+<div class="mini-bar" id="mini-bar">
+  <div class="mini-stats">${LIVE_BADGE}<span id="mini-stats"></span></div>
+  <button type="button" class="btn" id="expand-btn">Expand</button>
+</div>
+<div class="app">
+<aside class="side">
+  <div class="brand"><span class="brand-mark"></span>ai usage board</div>
+  <div class="side-label">Projects</div>
+  <nav id="projects"></nav>
+  <div class="side-foot"><div class="foot-text">Claude + Antigravity<br>${payload.today}</div><span class="foot-sep"></span>${THEME_BTN}</div>
+</aside>
+<main>
+  <div class="top">
+    <div><div class="crumb">${LIVE_BADGE}<span>Usage / <b id="crumb-text"></b></span></div><h1 id="title"></h1><p id="subtitle"></p></div>
+    <div class="actions">
+      <div class="seg" role="group" aria-label="Agent">
+        <button type="button" data-agent="" class="on">All</button>
+        <button type="button" data-agent="Claude Code">Claude Code</button>
+        <button type="button" data-agent="Antigravity">Antigravity</button>
+      </div>
+      <div class="seg" role="group" aria-label="Period">
+        <button type="button" data-period="7">7d</button>
+        <button type="button" data-period="30" class="on">30d</button>
+        <button type="button" data-period="90">90d</button>
+        <button type="button" data-period="0">All</button>
+      </div>
+      <button type="button" class="btn" id="mini-btn">Mini</button>
+      <button type="button" class="btn" id="share">Share card</button>
+    </div>
+  </div>
+  <section class="kpis" id="kpis"></section>
+  <section class="card chart-card">
+    <div class="chart-head">
+      <div><div class="label" id="chart-sub"></div><div class="big num" id="chart-total"></div></div>
+      <div class="seg" role="group" aria-label="Metric">
+        <button type="button" data-metric="cost" class="on">Cost</button>
+        <button type="button" data-metric="tokens">Tokens</button>
+        <button type="button" data-metric="calls">Calls</button>
+      </div>
+    </div>
+    <div class="chart-wrap"><svg id="stream"></svg><div class="tip" id="tip" hidden></div></div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <section class="grid2">
+    <div class="card list">
+      <div class="list-head">
+        <div class="tabs">
+          <button type="button" class="tab on" data-tab="projects">By project</button>
+          <button type="button" class="tab" data-tab="agents">By agent</button>
+          <button type="button" class="tab" data-tab="models">By model</button>
+          <button type="button" class="tab" data-tab="who">Main vs Sub-agents</button>
+          <button type="button" class="tab" data-tab="days">By day</button>
+          <span class="sub num" id="count" style="align-self:center;margin-left:4px"></span>
+        </div>
+        <label class="search"><input id="q" type="search" placeholder="Filter..."></label>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th id="col-name">Project</th><th class="r">Calls</th><th class="r">Input</th><th class="r">Output</th><th class="r">Cache read</th><th class="r">Cache write</th><th class="r">Cost</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </div>
+    <div class="card heat">
+      <h2 style="margin:0;font-size:15px">12-week activity</h2>
+      <div class="sub">Daily API-equivalent spend</div>
+      <svg id="heat"></svg>
+      <div class="heroes">
+        <div><div class="hero-label">Active days</div><div class="hero-value num" id="h-active"></div><div class="hero-sub" id="h-active-sub"></div></div>
+        <div><div class="hero-label">Current streak</div><div class="hero-value num" id="h-streak"></div><div class="hero-sub" id="h-streak-sub"></div></div>
+      </div>
+      <div id="facts"></div>
+    </div>
+  </section>
+</main>
+</div>
+<dialog id="share-dialog"><div class="dlg-head"><strong>Share summary card</strong><div class="dlg-actions"><button type="button" class="btn" id="save-png">Save PNG</button><button type="button" class="btn" id="save-svg">Save SVG</button><button type="button" class="btn" id="share-close">Close</button></div></div><div class="dlg-body">${CARD_SVG}</div></dialog>
+<script id="usage-data" type="application/json">${safeJson}</script>
+<script>${CLIENT_JS}</script>
+</body></html>`;
+}
+
+function parseOutDir(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    if ((argv[i] === '--out-dir' || argv[i] === '-o') && i + 1 < argv.length) {
+      return resolve(argv[i + 1]);
+    }
+  }
+  return HERE;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const outDir = parseOutDir(process.argv.slice(2));
+  const { payload, summary, csvText, stats } = await collectUsage();
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, 'usage-report.csv'), csvText, 'utf8');
+  writeFileSync(join(outDir, 'usage-summary.json'), JSON.stringify(summary), 'utf8');
+  writeFileSync(join(outDir, 'usage-report.html'), renderDashboardHtml(payload, { live: false }), 'utf8');
+  console.log(
+    `days ${stats.daysCount} | Claude Code: ${stats.ccCalls} calls ($${stats.ccUsd.toFixed(2)}) | Antigravity: ${stats.agyCalls} calls ($${stats.agyUsd.toFixed(2)}) | Combined: ${stats.totalCalls} calls ($${stats.totalUsd.toFixed(2)})`
+  );
+}
