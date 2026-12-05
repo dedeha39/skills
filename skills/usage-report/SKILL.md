@@ -13,10 +13,12 @@ A zero-dependency local tool (nothing uploaded, no prompt/response text read int
 
 1. **One-shot static dashboard (`usage-report.html`, `usage-report.csv`, `usage-summary.json`):**
    - `node "$env:USERPROFILE\claude-usage\usage-report.mjs"` (or `node scripts/usage-report.mjs`, or double-click `usage-report.cmd`).
-2. **Real-time LIVE dashboard & Mini Bar (`http://localhost:3847` and `http://localhost:3847/?mini=1`):**
-   - `node "$env:USERPROFILE\claude-usage\usage-live.mjs"` (or `node scripts/usage-live.mjs`, or double-click `usage-live.cmd`).
-   - Polls file mtime/size fingerprints every 3 seconds and pushes updates via Server-Sent Events (`/events`) with near-zero idle CPU.
-   - Note for Antigravity sandbox: start `usage-live.mjs` with `BypassSandbox: true, IsDaemon: true` so the user's browser can reach `http://localhost:3847`.
+2. **Unified Command Center LIVE server & Mini Bar (`http://localhost:3847`, `/usage`, `/?mini=1`):**
+   - `node "$env:USERPROFILE\claude-usage\usage-live.mjs"` (or double-click `usage-live.cmd`).
+   - Serves the **Unified Command Center** (Project Brain memory + live AI Spend telemetry) on `/`, full interactive Streamgraph + Heatmap on `/usage`, and compact 1-line live strip on `/?mini=1`.
+   - Polls `.jsonl` logs and watched repo `docs/` mtimes every 3s and pushes SSE updates (`/events`) with near-zero idle CPU.
+   - **Windows zero-admin auto-start + self-healing watchdog:** Run `install-autostart.ps1 -Repos @("C:\path\to\repo")` (or `install.ps1 -Target All -InstallScripts -AutoStart`). Removes cleanly with `uninstall-autostart.ps1`.
+   - Note for Antigravity sandbox: start `usage-live.mjs` or `install-autostart.ps1` with `BypassSandbox: true` so the user's browser can reach `http://localhost:3847` and survive sandbox exit.
 
 ## Reporting Steps
 

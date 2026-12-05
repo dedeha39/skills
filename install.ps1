@@ -3,14 +3,17 @@
 #   .\install.ps1 -Project <dir>                           install skills into <dir>\.agents\skills
 #   .\install.ps1 -Project <dir> -Skills project-brain     install only named skill(s)
 #   .\install.ps1 -Project <dir> -Templates <dir>          scaffold AGENTS.md, CLAUDE.md, docs/, scripts/, .githooks/
-#   .\install.ps1 -Target All -InstallScripts              also install usage-report/usage-live scripts into %USERPROFILE%\claude-usage\
+#   .\install.ps1 -Target All -InstallScripts              also install usage-report/usage-live + watchdog into %USERPROFILE%\claude-usage\
+#   .\install.ps1 -Target All -InstallScripts -AutoStart -Repos @("C:\path\to\repo")
 param(
   [string]$Project,
   [string]$Templates,
   [string[]]$Skills,
   [ValidateSet('Antigravity', 'Claude', 'All')]
   [string]$Target = 'Antigravity',
-  [switch]$InstallScripts
+  [switch]$InstallScripts,
+  [switch]$AutoStart,
+  [string[]]$Repos
 )
 $ErrorActionPreference = 'Stop'
 $kit = $PSScriptRoot
@@ -76,13 +79,35 @@ if ($Templates) {
   }
 }
 
-if ($InstallScripts) {
+if ($InstallScripts -or $AutoStart) {
   $dest = Join-Path $env:USERPROFILE 'claude-usage'
   New-Item -ItemType Directory -Force $dest | Out-Null
-  @('usage-report.mjs', 'usage-report.cmd', 'usage-live.mjs', 'usage-live.cmd') | ForEach-Object {
+  @(
+    'usage-report.mjs',
+    'usage-report.cmd',
+    'usage-live.mjs',
+    'usage-live.cmd',
+    'usage-watchdog.ps1',
+    'usage-live-hidden.vbs',
+    'install-autostart.ps1',
+    'uninstall-autostart.ps1'
+  ) | ForEach-Object {
     Copy-Item (Join-Path $kit "scripts\$_") (Join-Path $dest $_) -Force
   }
-  "scripts [$dest] usage-report.mjs, usage-report.cmd, usage-live.mjs, usage-live.cmd"
+  $boardSrc = Join-Path $kit 'tools\project-brain-board.js'
+  if (Test-Path $boardSrc) {
+    Copy-Item $boardSrc (Join-Path $dest 'project-brain-board.js') -Force
+  }
+  "scripts [$dest] usage scripts, watchdog, auto-start helpers, and project-brain-board.js installed"
+
+  if ($AutoStart) {
+    $autoInstaller = Join-Path $dest 'install-autostart.ps1'
+    if ($Repos -and $Repos.Count -gt 0) {
+      & $autoInstaller -Repos $Repos
+    } else {
+      & $autoInstaller
+    }
+  }
 }
 
 "installed target=$Target"

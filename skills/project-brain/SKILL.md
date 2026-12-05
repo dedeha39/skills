@@ -7,6 +7,8 @@ description: Set up and maintain persistent, app-independent repository memory (
 
 A chat is ephemeral; a repository is durable. Everything a fresh session, new model, or teammate needs lives on disk in English inside predictable paths. Start by scaffolding `assets/templates/` into the project (never overwriting existing files).
 
+> **How the 3 skills differ:** `project-brain` defines the **on-disk memory schema**; `session-close` runs the **end-of-session closure ritual**; `usage-report` collects **Claude Code + Antigravity token & spend telemetry**. Together they power the Unified Command Center (`tools/project-brain-board.js` static HTML and `http://localhost:3847` live SSE server). Pass `--no-usage` to `project-brain-board.js` when generating a shareable board without local cost figures.
+
 ## Layout
 
 ```text

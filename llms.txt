@@ -11,10 +11,11 @@
 
 ## Tools & Scripts
 
-- [tools/project-brain-board.js](tools/project-brain-board.js): Zero-dependency local HTML board for Project Brain repositories
-- [scripts/usage-report.mjs](scripts/usage-report.mjs): Streaming log parser & Ponytail-style HTML/CSV/JSON dashboard generator for Claude Code + Antigravity
-- [scripts/usage-live.mjs](scripts/usage-live.mjs): Real-time SSE server (`http://localhost:3847` and `/?mini=1` compact bar)
-- [install.ps1](install.ps1): Cross-agent PowerShell installer (`-Target Antigravity|Claude|All`, `-Templates`, `-InstallScripts`, `-Skills`)
+- [tools/project-brain-board.js](tools/project-brain-board.js): Zero-dependency local HTML Unified Command Center combining Project Brain repos + AI spend telemetry (`--no-usage` omits spend)
+- [scripts/usage-report.mjs](scripts/usage-report.mjs): Streaming log parser & HTML/CSV/JSON dashboard generator for Claude Code + Antigravity
+- [scripts/usage-live.mjs](scripts/usage-live.mjs): Real-time SSE server (`/` Unified Command Center, `/usage` Streamgraph, `/?mini=1` compact bar, `/api/health`, `/api/brain`, `/api/data`)
+- [scripts/install-autostart.ps1](scripts/install-autostart.ps1): Zero-admin Windows logon auto-start + self-healing `usage-watchdog.ps1` installer (`uninstall-autostart.ps1` removes cleanly)
+- [install.ps1](install.ps1): Cross-agent PowerShell installer (`-Target Antigravity|Claude|All`, `-Templates`, `-InstallScripts`, `-AutoStart`, `-Repos`, `-Skills`)
 
 ## Companion App Pipeline
 

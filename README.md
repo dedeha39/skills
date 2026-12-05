@@ -11,13 +11,15 @@
 
 ---
 
-## Included Skills
+## Included Skills (Distinct Roles, Unified Dashboard)
 
-| Skill | What it does | Best for |
+Each skill has one focused job so contexts stay small and clean, and all three converge in the **Unified Command Center** (`http://localhost:3847`):
+
+| Skill | Role | What it owns |
 |---|---|---|
-| **[`project-brain`](skills/project-brain/SKILL.md)** | Persistent repo memory (`AGENTS.md`, `GLOSSARY.md`, append-only `journal/`, numbered `decisions/`, `bugs/`, `research/`, `STATUS.md` assumptions, `owner-preferences.md`, privacy pre-commit hook) + local HTML board | Any software, API, data, or research repo that must survive lost chats and model switches |
-| **[`session-close`](skills/session-close/SKILL.md)** | End-of-day / end-of-session checklist: logs commands + outputs, writes ADRs/bug files, refreshes `STATUS.md` assumptions, runs `check-private.js`, updates HTML board | Wrapping up a work stretch cleanly before closing or switching models |
-| **[`usage-report`](skills/usage-report/SKILL.md)** | Local **Claude Code + Antigravity** usage dashboard (dark/light theme, agent filter, KPI sparklines, streamgraph, 12-week honeycomb heatmap, CSV, `usage-summary.json`) + **Live SSE Mini Bar** (`http://localhost:3847/?mini=1`) | Tracking heavy projects, cache efficiency, main vs. sub-agent cost, and live session spend |
+| **[`project-brain`](skills/project-brain/SKILL.md)** | **Memory Schema** | `AGENTS.md`, `GLOSSARY.md`, append-only `journal/`, numbered `decisions/`, `bugs/`, `research/`, `STATUS.md` assumptions, `owner-preferences.md`, privacy pre-commit hook |
+| **[`session-close`](skills/session-close/SKILL.md)** | **Closure Ritual** | End-of-session checklist: appends today's verified outputs, writes ADRs/bugs, updates `STATUS.md` assumptions, runs `check-private.js`, refreshes board + handoff |
+| **[`usage-report`](skills/usage-report/SKILL.md)** | **Usage Telemetry** | Local **Claude Code + Antigravity** cost/token collector, streamgraph & honeycomb heatmap, CSV/`usage-summary.json`, + live SSE Mini Bar (`/?mini=1`) |
 
 ---
 
@@ -53,28 +55,37 @@ npx skills@latest add dedeha39/skills --skill usage-report
 
 ---
 
-## Local Dashboards (Zero Dependencies, 100% Offline)
+## Local Dashboards & Auto-Start (Zero Dependencies, 100% Offline)
 
-### 1. Live AI Usage Dashboard (`usage-live.mjs`) & Static Report (`usage-report.mjs`)
-Reads token counts only (never prompt/response text) from `~/.claude/projects/**/*.jsonl` and `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`:
+### 1. Unified Command Center LIVE (`usage-live.mjs`) + Self-Healing Watchdog
+Streams token counts (never prompt/response text) from `~/.claude/projects/**/*.jsonl` and `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, combined with watched repos' Project Brain docs:
 
-- **Live Mode (auto-updates every 3s via SSE):**
-  ```bash
-  node scripts/usage-live.mjs
+- **Live Endpoints (auto-updating every 3s via SSE):**
+  - Unified Command Center (Project Brain + AI Spend): `http://localhost:3847`
+  - Full Streamgraph & Honeycomb Heatmap: `http://localhost:3847/usage`
+  - Compact 1-line floating strip: `http://localhost:3847/?mini=1`
+  - Health / JSON APIs: `/api/health`, `/api/data`, `/api/brain`
+- **Windows Zero-Admin Logon Auto-Start & Self-Healing Watchdog:**
+  ```powershell
+  # Install skills, local scripts, logon auto-start, and self-healing watchdog:
+  .\install.ps1 -Target All -InstallScripts -AutoStart -Repos @("C:\path\to\repo")
+
+  # Or install / uninstall auto-start directly from %USERPROFILE%\claude-usage\:
+  powershell -File "$env:USERPROFILE\claude-usage\install-autostart.ps1" -Repos @("C:\path\to\repo")
+  powershell -File "$env:USERPROFILE\claude-usage\uninstall-autostart.ps1"
   ```
-  - Full dashboard: `http://localhost:3847`
-  - Compact 1-line floating strip: `http://localhost:3847/?mini=1` (or click **Mini**)
-  - Windows double-click: `scripts/usage-live.cmd`
+  - Double-click `scripts/usage-live.cmd` anytime to bring the server up silently and open `http://localhost:3847`.
 - **One-Shot Static Export (`usage-report.html`, `usage-report.csv`, `usage-summary.json`):**
   ```bash
   node scripts/usage-report.mjs
   ```
 
-### 2. Project Brain Board (`tools/project-brain-board.js`)
-Generates an offline HTML viewer across one or multiple repositories (`journals`, `ADRs`, `bugs`, `STATUS.md` assumptions, `BACKLOG.md`, `GLOSSARY.md`):
+### 2. Static Project Brain + AI Usage Board (`tools/project-brain-board.js`)
+Generates an offline self-contained HTML Command Center across one or multiple repositories (includes local AI cost telemetry by default; pass `--no-usage` for a shareable memory-only board):
 
 ```bash
 node tools/project-brain-board.js /path/to/repo --out .local/project-brain-board.html
+node tools/project-brain-board.js /path/to/repo --no-usage --out board-public.html
 ```
 
 ---

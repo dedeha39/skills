@@ -1,0 +1,75 @@
+# Installs zero-admin Windows logon auto-start and starts the self-healing LIVE server watchdog.
+param(
+  [string[]]$Repos,
+  [int]$Port = 3847,
+  [switch]$NoLaunch
+)
+
+$ErrorActionPreference = 'Stop'
+$here = $PSScriptRoot
+$hiddenVbs = Join-Path $here 'usage-live-hidden.vbs'
+if (-not (Test-Path $hiddenVbs)) {
+  throw "Missing launcher: $hiddenVbs"
+}
+
+if ($Repos -and $Repos.Count -gt 0) {
+  $resolved = @()
+  foreach ($r in $Repos) {
+    if ($r -and (Test-Path $r)) {
+      $resolved += (Resolve-Path $r).Path
+    }
+  }
+  $reposFile = Join-Path $here 'repos.json'
+  $json = ConvertTo-Json -InputObject @($resolved)
+  Set-Content -Path $reposFile -Value $json -Encoding UTF8
+  "repos.json written with $($resolved.Count) repo(s)"
+}
+
+$startupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
+New-Item -ItemType Directory -Force $startupDir | Out-Null
+$startupVbs = Join-Path $startupDir 'AI-Usage-Live.vbs'
+$escapedTarget = $hiddenVbs.Replace('"', '""')
+$startupContent = "CreateObject(""WScript.Shell"").Run ""wscript.exe """"$escapedTarget"""""", 0, False"
+Set-Content -Path $startupVbs -Value $startupContent -Encoding ASCII
+"Startup launcher installed: $startupVbs"
+
+$taskName = 'AI-Usage-Live-Dashboard'
+$taskStatus = 'startup-folder-only'
+try {
+  $null = & schtasks.exe /Create /TN $taskName /TR "wscript.exe `"$hiddenVbs`"" /SC ONLOGON /F 2>&1
+  if ($LASTEXITCODE -eq 0) {
+    $taskStatus = 'scheduled-task+startup-folder'
+  }
+} catch {
+  $taskStatus = 'startup-folder-only'
+}
+"Auto-start mode: $taskStatus"
+
+function Test-Health([int]$TargetPort) {
+  try {
+    $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$TargetPort/api/health" -UseBasicParsing -TimeoutSec 2
+    return ($resp.StatusCode -eq 200)
+  } catch {
+    return $false
+  }
+}
+
+if (-not $NoLaunch) {
+  if (-not (Test-Health -TargetPort $Port)) {
+    Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$hiddenVbs`""
+    $deadline = (Get-Date).AddSeconds(10)
+    $healthy = $false
+    while ((Get-Date) -lt $deadline) {
+      Start-Sleep -Milliseconds 500
+      if (Test-Health -TargetPort $Port) {
+        $healthy = $true
+        break
+      }
+    }
+    if (-not $healthy) {
+      throw "Watchdog started, but http://127.0.0.1:$Port/api/health did not respond within 10s."
+    }
+  }
+  $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 3
+  "LIVE server healthy on port $Port (pid=$($health.pid), repos=$($health.repos))"
+}
