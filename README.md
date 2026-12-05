@@ -60,10 +60,11 @@ npx skills@latest add dedeha39/skills --skill usage-report
 ### 1. Unified Command Center LIVE (`usage-live.mjs`) + Self-Healing Watchdog
 Streams token counts (never prompt/response text) from `~/.claude/projects/**/*.jsonl` and `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, combined with watched repos' Project Brain docs:
 
-- **Live Endpoints (auto-updating every 3s via SSE):**
-  - Unified Command Center (Project Brain + AI Spend): `http://localhost:3847`
-  - Full Streamgraph & Honeycomb Heatmap: `http://localhost:3847/usage`
-  - Compact 1-line floating strip: `http://localhost:3847/?mini=1`
+- **Live Endpoints (one unified SPA, auto-updating every 3s via SSE):**
+  - Unified Overview (Telemetry + Project Brain memory): `http://localhost:3847`
+  - Focused Telemetry view (full sidebar & view switcher intact): `http://localhost:3847/usage`
+  - Focused Project Brain explorer (automatically discovers local Claude Code + Antigravity repos with `docs/`): `http://localhost:3847/brain`
+  - Compact 1-line floating strip (`Expand` returns cleanly to `/`): `http://localhost:3847/?mini=1`
   - Health / JSON APIs: `/api/health`, `/api/data`, `/api/brain`
 - **Windows Zero-Admin Logon Auto-Start & Self-Healing Watchdog:**
   ```powershell

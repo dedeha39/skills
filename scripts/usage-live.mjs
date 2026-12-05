@@ -1,7 +1,8 @@
-// Real-time local SSE server for Unified Command Center (Project Brain + Claude Code + Antigravity Usage).
+// Real-time local SSE server for the unified Workspace Brain + AI Usage dashboard.
 // Polls file mtime/size fingerprints every 3s (near-zero idle CPU) and streams updates via SSE:
-//   - Full Command Center: http://localhost:3847
-//   - Streamgraph Usage View: http://localhost:3847/usage
+//   - Unified Overview (Telemetry + Project Brain): http://localhost:3847
+//   - Focused Telemetry view: http://localhost:3847/usage
+//   - Focused Project Brain explorer: http://localhost:3847/brain
 //   - Compact 1-line Mini Bar: http://localhost:3847/?mini=1
 // Usage: node usage-live.mjs [--port 3847] [--repos "path1,path2"]
 import { createServer } from 'node:http';
@@ -102,9 +103,16 @@ function fingerprintDir(dir, matchName, parts = []) {
   return parts;
 }
 
-function fingerprintRepos(parts) {
-  for (const repoDir of watchedRepos) {
-    for (const rootDoc of ['AGENTS.md', 'GLOSSARY.md']) {
+function getActiveRepoDirs(projectDirs) {
+  if (boardMod && typeof boardMod.resolveBrainTargets === 'function') {
+    return boardMod.resolveBrainTargets(watchedRepos, projectDirs).map((t) => t.dir);
+  }
+  return watchedRepos;
+}
+
+function fingerprintRepos(parts, projectDirs) {
+  for (const repoDir of getActiveRepoDirs(projectDirs)) {
+    for (const rootDoc of ['AGENTS.md', 'CLAUDE.md', 'GLOSSARY.md']) {
       const f = join(repoDir, rootDoc);
       if (existsSync(f)) {
         try {
@@ -119,34 +127,21 @@ function fingerprintRepos(parts) {
   }
 }
 
-function currentFingerprint() {
+function currentFingerprint(projectDirs = {}) {
   const parts = [];
   fingerprintDir(CLAUDE_ROOT, (n) => n.endsWith('.jsonl'), parts);
   fingerprintDir(AGY_ROOT, (n, full) => n === 'transcript.jsonl' && /[\\/]\.system_generated[\\/]logs[\\/]/.test(full), parts);
-  fingerprintRepos(parts);
+  fingerprintRepos(parts, projectDirs);
   parts.sort();
   return parts.join('|');
 }
 
-function toUsagePayload(collected) {
-  return {
-    summary: collected.summary,
-    stats: collected.stats,
-    today: collected.payload.today,
-    since7: collected.payload.since7,
-    unpriced: collected.payload.unpriced || [],
-    rows: collected.payload.rows || [],
-    whoRows: collected.payload.whoRows || [],
-  };
-}
-
-function collectBrainSnapshot(usageCollected) {
-  const repos = boardMod && watchedRepos.length > 0 ? boardMod.scanRepos(watchedRepos) : [];
-  return {
-    generatedAt: usageCollected.summary.generatedAt,
-    repos,
-    usage: toUsagePayload(usageCollected),
-  };
+function collectBrainRepos(projectDirs) {
+  if (!boardMod) return [];
+  if (typeof boardMod.discoverBrainRepos === 'function') {
+    return boardMod.discoverBrainRepos(watchedRepos, projectDirs);
+  }
+  return boardMod.scanRepos(watchedRepos);
 }
 
 const emptySummary = {
@@ -163,10 +158,11 @@ const emptySince7 = new Date(Date.now() - 6 * 864e5).toLocaleDateString('sv-SE')
 let ready = false;
 let latest = {
   summary: emptySummary,
+  projectDirs: {},
   stats: { daysCount: 0, ccCalls: 0, ccUsd: 0, agyCalls: 0, agyUsd: 0, totalCalls: 0, totalUsd: 0 },
   payload: { generatedAt: emptySummary.generatedAt, today: emptyToday, since7: emptySince7, unpriced: [], rows: [], whoRows: [] },
 };
-let latestBrain = collectBrainSnapshot(latest);
+let latestBrain = { repos: collectBrainRepos({}) };
 let lastFingerprint = '';
 const clients = new Set();
 
@@ -182,17 +178,17 @@ function persistSummary(summary) {
 let refreshing = false;
 async function refreshUsage({ force = false } = {}) {
   if (refreshing) return;
-  const fp = currentFingerprint();
+  const fp = currentFingerprint(latest.projectDirs);
   if (!force && fp === lastFingerprint) return;
   refreshing = true;
   try {
-    lastFingerprint = fp;
     latest = await collectUsage();
-    latestBrain = collectBrainSnapshot(latest);
+    latestBrain = { repos: collectBrainRepos(latest.projectDirs) };
+    lastFingerprint = currentFingerprint(latest.projectDirs);
     ready = true;
     persistSummary(latest.summary);
     const usageMsg = `data: ${JSON.stringify(latest.payload)}\n\n`;
-    const brainMsg = `event: brain\ndata: ${JSON.stringify(latestBrain)}\n\n`;
+    const brainMsg = `event: brain\ndata: ${JSON.stringify({ usage: latest.payload, brain: latestBrain })}\n\n`;
     for (const res of clients) {
       try {
         res.write(usageMsg);
@@ -219,8 +215,7 @@ setInterval(() => {
 
 const server = createServer((req, res) => {
   const fullUrl = req.url || '/';
-  const [pathname, query = ''] = fullUrl.split('?');
-  const isMini = /(?:^|&)mini=1(?:&|$)/.test(query);
+  const [pathname] = fullUrl.split('?');
 
   if (pathname === '/events') {
     res.writeHead(200, {
@@ -229,7 +224,7 @@ const server = createServer((req, res) => {
       Connection: 'keep-alive',
     });
     res.write(`data: ${JSON.stringify(latest.payload)}\n\n`);
-    res.write(`event: brain\ndata: ${JSON.stringify(latestBrain)}\n\n`);
+    res.write(`event: brain\ndata: ${JSON.stringify({ usage: latest.payload, brain: latestBrain })}\n\n`);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;
@@ -242,7 +237,7 @@ const server = createServer((req, res) => {
         ready,
         pid: process.pid,
         port: PORT,
-        repos: watchedRepos.length,
+        repos: latestBrain.repos.length,
         updatedAt: latest.summary.generatedAt,
       })
     );
@@ -255,21 +250,18 @@ const server = createServer((req, res) => {
   }
   if (pathname === '/api/brain') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
-    res.end(JSON.stringify(latestBrain));
+    res.end(JSON.stringify({ generatedAt: latest.summary.generatedAt, repos: latestBrain.repos, usage: latest.payload }));
     return;
   }
-  if (pathname === '/usage' || isMini || !boardMod) {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-    res.end(renderDashboardHtml(latest.payload, { live: true }));
-    return;
-  }
+
+  const initialView = pathname === '/usage' ? 'telemetry' : pathname === '/brain' ? 'brain' : 'overview';
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-  res.end(boardMod.buildHtml(latestBrain, { live: true }));
+  res.end(renderDashboardHtml(latest.payload, { live: true, brain: latestBrain, initialView }));
 });
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(
-    `AI Usage + Command Center LIVE at http://127.0.0.1:${PORT} (usage: /usage, mini: /?mini=1, repos: ${watchedRepos.length})`
+    `Workspace Brain + AI Usage LIVE at http://127.0.0.1:${PORT} (views: /, /usage, /brain, /?mini=1, watched: ${watchedRepos.length})`
   );
   void refreshUsage({ force: true });
 });
