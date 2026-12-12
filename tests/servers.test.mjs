@@ -1,0 +1,90 @@
+// Smoke tests: start each live server in --demo mode (synthetic data only) on a free port.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import http from 'node:http';
+import net from 'node:net';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { renderDashboardHtml } from '../skills/usage-report/scripts/usage-report.mjs';
+
+const freePort = () =>
+  new Promise((resolve) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+
+function get(port, path, host) {
+  return new Promise((resolve, reject) => {
+    const req = http.get({ host: '127.0.0.1', port, path, headers: host ? { Host: host } : {} }, (res) => {
+      let body = '';
+      res.on('data', (d) => (body += d));
+      res.on('end', () => resolve({ status: res.statusCode, body }));
+    });
+    req.on('error', reject);
+    req.setTimeout(5000, () => req.destroy(new Error('timeout')));
+  });
+}
+
+async function startServer(script, args, readyPath) {
+  const port = await freePort();
+  const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), '--demo', '--port', String(port), ...args], { stdio: 'ignore' });
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    try {
+      const r = await get(port, readyPath);
+      if (r.status === 200 && (!r.body.includes('"ready"') || r.body.includes('"ready":true'))) return { port, child };
+    } catch {
+      // not up yet
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  child.kill();
+  throw new Error(`${script} did not start`);
+}
+
+test('usage-live --demo serves small static pages, data API, lite brain and blocks foreign Host', async () => {
+  const { port, child } = await startServer('../skills/usage-report/scripts/usage-live.mjs', [], '/api/health');
+  try {
+    const page = await get(port, '/');
+    assert.equal(page.status, 200);
+    assert.ok(page.body.length < 200 * 1024, 'live page does not embed data');
+    const data = JSON.parse((await get(port, '/api/data')).body);
+    assert.ok(data.payload.rows.length > 0);
+    assert.ok(data.payload.unpriced.includes('demo-experimental-model'));
+    const mini = await get(port, '/?mini=1');
+    assert.ok(mini.body.length < 8 * 1024);
+    const miniApi = JSON.parse((await get(port, '/api/mini')).body);
+    assert.ok(miniApi.last7 > 0);
+    const lite = (await get(port, '/api/brain?lite=1')).body;
+    assert.ok(!lite.includes('"raw"'), 'lite brain omits document bodies');
+    assert.equal((await get(port, '/api/data', `evil.example:${port}`)).status, 403);
+    assert.equal((await get(port, '/nope')).status, 404);
+  } finally {
+    child.kill();
+  }
+});
+
+test('swarm-view --demo starts and answers /api/health', async () => {
+  const { port, child } = await startServer('../skills/swarm-view/scripts/swarm-live.mjs', [], '/api/health');
+  try {
+    const h = JSON.parse((await get(port, '/api/health')).body);
+    assert.equal(h.ok, true);
+    assert.equal((await get(port, '/api/health', `evil.example:${port}`)).status, 403);
+  } finally {
+    child.kill();
+  }
+});
+
+test('live dashboard HTML inline script parses', () => {
+  const html = renderDashboardHtml(
+    { generatedAt: '2026-12-05T14:00:00.000Z', today: '2026-12-05', since7: '2026-11-29', unpriced: [], rows: [], hourlyToday: [], whoRows: [] },
+    { live: true }
+  );
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(scripts.length > 0);
+  for (const js of scripts) assert.doesNotThrow(() => new vm.Script(js));
+});

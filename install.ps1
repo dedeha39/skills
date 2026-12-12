@@ -3,7 +3,11 @@
 #   .\install.ps1 -Project <dir>                           install skills into <dir>\.agents\skills
 #   .\install.ps1 -Project <dir> -Skills project-brain     install only named skill(s)
 #   .\install.ps1 -Project <dir> -Templates <dir>          scaffold AGENTS.md, CLAUDE.md, docs/, scripts/, .githooks/
-#   .\install.ps1 -Target All -InstallScripts              also install usage-report/usage-live + watchdog into %USERPROFILE%\claude-usage\
+#   .\install.ps1 -Target All -InstallScripts              also copy the usage-report scripts to %USERPROFILE%\claude-usage\ (v0.1 location)
+#
+# Since v0.2 every skill folder is self-contained (scripts/ and assets/ inside the skill), so
+# `npx skills add dedeha39/skills` or a plain folder copy works too. -InstallScripts is kept for
+# existing users whose autostart points at %USERPROFILE%\claude-usage\.
 #   .\install.ps1 -Target All -InstallScripts -AutoStart -Repos @("C:\path\to\repo")
 param(
   [string]$Project,
@@ -71,7 +75,7 @@ if ($Templates) {
     }
   }
 
-  $boardSrc = Join-Path $kit 'tools\project-brain-board.js'
+  $boardSrc = Join-Path $kit 'skills\project-brain\scripts\project-brain-board.js'
   $boardDest = Join-Path $dest 'scripts\project-brain-board.js'
   if (Test-Path $boardSrc) {
     if (Test-Path $boardDest) {
@@ -87,26 +91,20 @@ if ($Templates) {
 if ($InstallScripts -or $AutoStart) {
   $dest = Join-Path $env:USERPROFILE 'claude-usage'
   New-Item -ItemType Directory -Force $dest | Out-Null
-  @(
-    'usage-report.mjs',
-    'usage-report.cmd',
-    'usage-live.mjs',
-    'usage-live.cmd',
-    'usage-watchdog.ps1',
-    'usage-live-hidden.vbs',
-    'install-autostart.ps1',
-    'uninstall-autostart.ps1'
-  ) | ForEach-Object {
-    Copy-Item (Join-Path $kit "scripts\$_") (Join-Path $dest $_) -Force
-  }
-  $boardSrc = Join-Path $kit 'tools\project-brain-board.js'
+  $src = Join-Path $kit 'skills\usage-report\scripts'
+  # Same layout as the skill: usage-*.mjs, lib\, prices.json, launchers, windows\.
+  Copy-Item (Join-Path $src '*') $dest -Recurse -Force
+  # v0.1 autostart entries point at flat copies of the Windows helpers; keep those working.
+  Get-ChildItem (Join-Path $src 'windows') -File | ForEach-Object { Copy-Item $_.FullName (Join-Path $dest $_.Name) -Force }
+  $boardSrc = Join-Path $kit 'skills\project-brain\scripts\project-brain-board.js'
   if (Test-Path $boardSrc) {
     Copy-Item $boardSrc (Join-Path $dest 'project-brain-board.js') -Force
   }
-  "scripts [$dest] usage scripts, watchdog, auto-start helpers, and project-brain-board.js installed"
+  # v0.1 kept watched repos in repos.json next to the scripts; usage-live.mjs still reads it.
+  "scripts [$dest] usage-report scripts, Windows helpers and project-brain-board.js installed"
 
   if ($AutoStart) {
-    $autoInstaller = Join-Path $dest 'install-autostart.ps1'
+    $autoInstaller = Join-Path $dest 'windows\install-autostart.ps1'
     if ($Repos -and $Repos.Count -gt 0) {
       & $autoInstaller -Repos $Repos
     } else {

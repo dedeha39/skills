@@ -1,23 +1,24 @@
 # dedeha39/skills
 
-> Open-source, cross-agent skill suite for Google Antigravity, Claude Code, Codex, and Cursor: persistent repository memory (`project-brain`), end-of-session hygiene (`session-close`), and a live zero-dependency usage dashboard (`usage-report` + `usage-live.mjs`) covering both Claude Code and Antigravity.
+> Self-contained, zero-dependency agent skills for Claude Code, OpenAI Codex CLI, Google Antigravity, Cursor and any agent that reads SKILL.md: persistent repository memory (project-brain), end-of-session close-out (session-close), a local token-usage and API-cost dashboard for Claude Code, Codex and Antigravity (usage-report), and a live viewer of Claude Code subagent swarms (swarm-view). Install with `npx skills add dedeha39/skills` or the Claude Code marketplace `/plugin marketplace add dedeha39/skills`.
 
-## Documentation & Skills
+## Skills
 
-- [README.md](README.md): Overview, skill catalog, installation (`npx skills` and `install.ps1`), live dashboard, Project Brain Board, and FAQ
-- [skills/project-brain/SKILL.md](skills/project-brain/SKILL.md): Persistent repository memory layout (`AGENTS.md`, `GLOSSARY.md`, append-only `journal/`, numbered `decisions/`, `bugs/`, `research/`, `STATUS.md` assumptions, `owner-preferences.md`, privacy guard)
-- [skills/session-close/SKILL.md](skills/session-close/SKILL.md): End-of-session / end-of-day memory closure protocol
-- [skills/usage-report/SKILL.md](skills/usage-report/SKILL.md): Claude Code + Antigravity usage dashboard & live SSE monitor skill
+- [skills/project-brain/SKILL.md](skills/project-brain/SKILL.md): on-disk repo memory (AGENTS.md, GLOSSARY.md, journals, ADRs, bug logs, STATUS with assumptions, owner preferences, privacy pre-commit hook); board generator in `scripts/project-brain-board.js`, templates in `assets/templates/`
+- [skills/session-close/SKILL.md](skills/session-close/SKILL.md): end-of-session checklist (journal, ADRs, bugs, STATUS, privacy check)
+- [skills/usage-report/SKILL.md](skills/usage-report/SKILL.md): token usage and API-equivalent cost per agent, day, project, model and subagent; static report or live server on 127.0.0.1:3847 with `/?mini=1` strip; `scripts/prices.json` with sources; unknown models shown as unpriced
+- [skills/swarm-view/SKILL.md](skills/swarm-view/SKILL.md): live read-only viewer of a Claude Code coordinator and its subagents on 127.0.0.1:3848 (Overview, Board, Members, Graph)
 
-## Tools & Scripts
+## Docs
 
-- [tools/project-brain-board.js](tools/project-brain-board.js): Zero-dependency local HTML dashboard with 3-tier universal memory discovery (`BRAIN` / `obra/superpowers` `docs/superpowers/*` / `DOCS` / `.brain.json`) rendered via `usage-report.mjs` (`--no-usage` omits telemetry)
-- [scripts/usage-report.mjs](scripts/usage-report.mjs): Streaming log parser & Obsidian **Workspace Brain + AI Usage** dashboard (4 neon sparklines + streamgraph + honeycomb hex heatmap + `1d` hourly pulse + `Ctrl+K` palette + Neural Prism logo/favicon) for Claude Code, Antigravity & Codex CLI
-- [scripts/usage-live.mjs](scripts/usage-live.mjs): Real-time SSE server with split usage/brain fingerprints (`/` Overview, `/usage` Telemetry, `/brain` Memory Explorer, `/?mini=1` compact bar, `/api/health`, `/api/brain`, `/api/data`)
-- [tests/usage-codex.test.mjs](tests/usage-codex.test.mjs): Built-in Node unit tests (`node --test`) verifying Codex JSONL parsing, 3-tier + Superpowers discovery, nested `.git` boundary isolation, and HTML JS syntax
-- [scripts/install-autostart.ps1](scripts/install-autostart.ps1): Zero-admin Windows logon auto-start + self-healing `usage-watchdog.ps1` installer (`uninstall-autostart.ps1` removes cleanly)
-- [install.ps1](install.ps1): Cross-agent PowerShell installer (`-Target Antigravity|Claude|All`, `-Templates`, `-InstallScripts`, `-AutoStart`, `-Repos`, `-Skills`)
+- [README.md](README.md): install for each agent, skill table, privacy
+- [docs/usage-report.md](docs/usage-report.md): live server endpoints, flags, config, pricing, performance numbers, Project Brain board
+- [docs/install.md](docs/install.md): installing and upgrading from v0.1
+- [skills/usage-report/references/autostart.md](skills/usage-report/references/autostart.md): Task Scheduler, launchd, systemd
+- [skills/usage-report/references/pricing.md](skills/usage-report/references/pricing.md): price table, model-id matching, cost formula
+- [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json): Claude Code marketplace `dedeha39-skills`
+- [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [AGENTS.md](AGENTS.md)
 
-## Companion App Pipeline
+## Companion
 
-- [dedeha39/app-factory](https://github.com/dedeha39/app-factory): Full 19-skill app engineering pipeline from idea to store release
+- [dedeha39/app-factory](https://github.com/dedeha39/app-factory): 19-skill app engineering pipeline from idea to store release

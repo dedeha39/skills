@@ -47,9 +47,13 @@ try {
 
   $nodeCmd = Get-Command node -ErrorAction Stop
   $nodeExe = $nodeCmd.Source
-  $scriptPath = Join-Path $PSScriptRoot 'usage-live.mjs'
-  $outLog = Join-Path $PSScriptRoot 'usage-live.log'
-  $errLog = Join-Path $PSScriptRoot 'usage-live.err.log'
+  # v0.2 layout: scripts\windows\usage-watchdog.ps1 -> scripts\usage-live.mjs; v0.1 flat installs keep both side by side.
+  $scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'usage-live.mjs'
+  if (-not (Test-Path $scriptPath)) { $scriptPath = Join-Path $PSScriptRoot 'usage-live.mjs' }
+  $logDir = Join-Path $env:LOCALAPPDATA 'usage-report'
+  New-Item -ItemType Directory -Force $logDir | Out-Null
+  $outLog = Join-Path $logDir 'usage-live.log'
+  $errLog = Join-Path $logDir 'usage-live.err.log'
   $backoff = 3
 
   while ($true) {

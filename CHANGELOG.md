@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to this repository. Versions follow [Semantic Versioning](https://semver.org/); skill versions live in each `SKILL.md` (`metadata.version`) and in `.claude-plugin/marketplace.json`.
+
+## [0.2.0] - unreleased
+
+### Added
+- `swarm-view` skill: local read-only live viewer of a Claude Code coordinator and its subagents (Overview, Board, Members, Graph), with `--demo` mode.
+- `.claude-plugin/marketplace.json` (`dedeha39-skills`): one plugin per skill, so `/plugin install usage-report@dedeha39-skills` works.
+- CI (`.github/workflows/validate.yml`): SKILL.md frontmatter and marketplace validation, privacy check, syntax checks, `node --test` on Linux/Windows/macOS with Node 18 and 22.
+- `usage-report`: `prices.json` with `lastVerified` and a source URL per model (verified 2026-12-12 against the official Anthropic, Google and OpenAI pricing pages); optional `prices.local.json` override; long-context tiers (Claude Haiku 5.5, Gemini 3.1 Pro).
+- `usage-report`: flags `--host`, `--open`, `--projects-dir`, `--codex-dir`, `--antigravity-dir`, `--interval`, `--demo`, `--config`, `--allow-host`, `--help`; per-user `config.json` (Windows, macOS and Linux locations).
+- `usage-report`: macOS/Linux launchers (`usage-live.sh`, `usage-report.sh`), `usage-live.ps1`, autostart docs for Task Scheduler, launchd and systemd.
+- `usage-report`: `--demo` mode with synthetic logs and repos; README screenshots are taken from it.
+- Tests for the incremental parser (partial lines, CRLF/UTF-8, truncation, dedup by `message.id:requestId`, 5m/1h cache-write split), price lookup and unknown models, SSE deltas, Host guard, config, and demo-mode smoke tests of both live servers.
+- `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, issue and PR templates, `scripts/validate-skills.mjs`, root `scripts/check-private.js`.
+
+### Changed
+- Skills are self-contained: `usage-report` scripts moved to `skills/usage-report/scripts/`, `project-brain-board.js` to `skills/project-brain/scripts/`. `SKILL.md` files reference them via `${CLAUDE_SKILL_DIR}`. `npx skills add dedeha39/skills --skill usage-report` now installs a working skill.
+- `usage-live`: incremental collection. Each log is tracked by `{offset, size, mtime, head}` and only appended bytes are parsed; truncated or replaced files are re-read. Steady-state CPU on a 1.6 GB log set dropped from ~97% of a core to ~3%.
+- `usage-live`: static HTML page + `/api/data` + SSE `delta` events instead of embedding all data (and all Project Brain documents) in every page and SSE message. `/` went from 5.3 MB to 78 KB, `/?mini=1` from 5.3 MB to 2.6 KB; full Brain documents load only in the Brain view.
+- Models without a price are reported as "unpriced" (badge on totals, listed in the subtitle, `priced` column in the CSV) instead of $0. Model ids are normalised (dated snapshots, Bedrock/Vertex forms, `[1m]`, effort suffixes) without ever pricing a newer model by a shorter prefix.
+- `SKILL.md` frontmatter: `license`, `compatibility`, `metadata.version`; descriptions lead with trigger phrases.
+- README rewritten (install tabs, skill table, privacy statement); details moved to `docs/`.
+- `install.ps1 -InstallScripts` copies the new layout into `%USERPROFILE%\claude-usage\` and keeps v0.1 autostart entries working; `install-autostart.ps1 -Repos` writes `config.json`.
+
+### Security
+- `usage-live` rejects requests whose `Host` header is not a loopback name (DNS-rebinding guard), allows only GET/HEAD and sends basic hardening headers. It still binds `127.0.0.1` by default and warns when bound elsewhere.
+
+### Removed
+- Unverified prices for `gpt-5`, `gpt-5-mini`, `gpt-5-codex`, `gpt-5.2-codex`, `codex-mini-latest`, `o3`, `o4-mini`, `gemini-2.5-pro`, `gemini-2.5-flash` (not on the current official pages; add them to `prices.local.json` if needed).
+
+## [0.1.0] - 2026-12-05
+
+- First public version: `project-brain`, `session-close`, `usage-report` (static report + live server), Windows autostart, Project Brain board.

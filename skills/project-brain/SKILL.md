@@ -1,13 +1,18 @@
 ---
 name: project-brain
-description: Set up and maintain persistent, app-independent repository memory (AGENTS.md, CLAUDE.md, GLOSSARY.md, append-only daily journals, numbered ADRs, regression-guarded bug logs, cited research, STATUS with open assumptions, portable owner preferences, privacy pre-commit guard, and local HTML board) for any coding, data, or research project. Use when starting any project, resuming ("where were we"), logging decisions or bugs, or ensuring knowledge survives lost chats and model switches.
+description: Use when starting or resuming a project ("where were we", "set up project memory", "log this decision", "record this bug", "make knowledge survive a new chat or model"). Sets up and maintains persistent, app-independent repository memory - AGENTS.md, CLAUDE.md, GLOSSARY.md, append-only daily journals, numbered ADRs, bug postmortems with guarding tests, cited research, STATUS with open assumptions, portable owner preferences, a privacy pre-commit guard and an offline HTML board - for any coding, data or research repo.
+license: MIT
+compatibility: Any agent that can read and write files. The optional privacy check and HTML board need Node.js 18+.
+metadata:
+  version: "0.2.0"
+  author: dedeha39
 ---
 
 # Project Brain (App-Independent Repository Memory)
 
-A chat is ephemeral; a repository is durable. Everything a fresh session, new model, or teammate needs lives on disk in English inside predictable paths. Start by scaffolding `assets/templates/` into the project (never overwriting existing files).
+A chat is ephemeral; a repository is durable. Everything a fresh session, new model, or teammate needs lives on disk in English inside predictable paths. Start by scaffolding `${CLAUDE_SKILL_DIR}/assets/templates/` into the project, never overwriting existing files (if the variable is not substituted, use the `assets/templates/` folder next to this file). The board generator is `${CLAUDE_SKILL_DIR}/scripts/project-brain-board.js`; copy it to the project's `scripts/` folder.
 
-> **How the 3 skills differ:** `project-brain` defines the **on-disk memory schema**; `session-close` runs the **end-of-session closure ritual**; `usage-report` collects **Claude Code + Antigravity token & spend telemetry**. Together they power the Unified Command Center (`tools/project-brain-board.js` static HTML and `http://localhost:3847` live SSE server). Pass `--no-usage` to `project-brain-board.js` when generating a shareable board without local cost figures.
+> **How the 3 skills differ:** `project-brain` defines the **on-disk memory schema**; `session-close` runs the **end-of-session closure ritual**; `usage-report` collects **Claude Code, Codex and Antigravity token and cost telemetry**. Together they power the dashboard (`scripts/project-brain-board.js` static HTML and the `usage-report` live server on `http://127.0.0.1:3847`). Pass `--no-usage` to `project-brain-board.js` when generating a shareable board without local cost figures.
 
 ## Layout
 
