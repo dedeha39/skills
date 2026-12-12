@@ -1372,6 +1372,22 @@ svg.hive{display:block;width:100%;height:auto;max-height:72vh}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:760px){.cols{grid-template-columns:1fr}.hide-s{display:none}}
 `;
 
+// Model id -> human name: claude-sonnet-5-5 -> "Sonnet 5.5", claude-3-5-haiku-20241022 -> "Haiku 3.5",
+// bare aliases (sonnet/opus/haiku/fable) -> "Sonnet"; anything unrecognised is returned verbatim.
+// Kept self-contained: it is also serialized into the page.
+function prettyModel(id) {
+  const s = String(id == null ? '' : id).trim();
+  if (!s) return '';
+  const cap1 = (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  const base = s.replace(/^(?:anthropic[./]|us\.anthropic\.|eu\.anthropic\.)/i, '').replace(/\[[^\]]*\]$/, '').replace(/(?:-v\d+(?::\d+)?|@\d{8})$/i, '');
+  let m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-(\d{8}))?$/i.exec(base);
+  if (m) return cap1(m[1]) + ' ' + m[2] + (m[3] ? '.' + m[3] : '');
+  m = /^claude-(\d{1,2})(?:-(\d{1,2}))?-([a-z]+)(?:-(\d{8}))?$/i.exec(base);
+  if (m) return cap1(m[3]) + ' ' + m[1] + (m[2] ? '.' + m[2] : '');
+  if (/^(opus|sonnet|haiku|fable)$/i.test(base)) return cap1(base);
+  return s;
+}
+
 // Client code: written as a normal function so `node --check` covers it; serialized into the page.
 function clientMain() {
   'use strict';
@@ -1413,10 +1429,26 @@ function clientMain() {
     }
     return h >>> 0;
   }
-  const modelChip = (a) => (a.model ? `<span class="chip m" title="requested: ${esc(a.model)}${a.modelObserved ? ' · observed: ' + esc(a.modelObserved) : ''}">${esc(shortModel(a.model))}</span>` : a.modelObserved ? `<span class="chip m" title="not set on the Agent call; model seen in the transcript">${esc(shortModel(a.modelObserved))} <span class="faint">obs</span></span>` : '');
+  function modelInfo(a) {
+    const req = a.model || '';
+    const obs = a.modelObserved || '';
+    if (req) {
+      const rp = prettyModel(req);
+      const op = obs ? prettyModel(obs) : '';
+      // "sonnet" requested, "claude-sonnet-5-5" observed -> "Sonnet 5.5"
+      const label = op && !/\d/.test(rp) && op.toLowerCase().startsWith(rp.toLowerCase() + ' ') ? op : rp;
+      return { label, observedOnly: false, title: 'requested: ' + req + (obs ? ' · observed: ' + obs : '') };
+    }
+    if (obs) return { label: prettyModel(obs), observedOnly: true, title: 'not set on the Agent call; observed in the transcript: ' + obs };
+    return null;
+  }
+  const modelChip = (a) => {
+    const m = modelInfo(a);
+    return m ? `<span class="chip m" title="${esc(m.title)}">${esc(m.label)}${m.observedOnly ? ' <span class="faint">obs</span>' : ''}</span>` : '';
+  };
   const effortChip = (a) => (a.effort ? `<span class="chip e" title="requested on the Agent call">${esc(a.effort)}</span>` : `<span class="chip" title="no effort set on the Agent call${a.effortObserved ? '; per-turn effort observed in the transcript: ' + esc(a.effortObserved) : ''}"><span class="faint">default</span>${a.effortObserved ? ' · <span style="color:#8f86b8">' + esc(a.effortObserved) + '</span>' : ''}</span>`);
   const statusText = (a) => statusLabel[a.status] + (a.resumed ? ' · resumed' : '');
-  const shortModel = (m) => String(m || '').replace(/^claude-/, '').replace(/-\d{8}$/, '');
+  const shortModel = (m) => prettyModel(m);
 
   // ---------- avatars: mirrored 5x5 pixel sprite + initials
   function initials(name) {
@@ -1628,7 +1660,7 @@ function clientMain() {
     const order = { running: 0, waiting: 1, failed: 2, done: 3 };
     const agents = D.agents.slice().sort((x, y) => order[x.status] - order[y.status] || (y.lastActTs || y.lastTs) - (x.lastActTs || x.lastTs));
     for (const a of agents) h += threadCard(a);
-    h += `<div class="h2">The team</div><div class="card row">${avatar('coordinator', 'Coordinator', 44, { hue: 168, label: '◆' })}<div class="grow"><b>Coordinator</b> <span class="chip m">${esc(shortModel(S.coord.model))}</span> ${S.coord.effort ? `<span class="chip e">${esc(S.coord.effort)}</span>` : ''}<div class="sub" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(S.coord.lastTool || S.coord.lastText || '')}</div></div><span class="faint" style="font-size:12px">${kfmt(S.coord.tools)} tool calls · ${kfmt(totTok(S.coord.tokens))} tok</span></div>`;
+    h += `<div class="h2">The team</div><div class="card row">${avatar('coordinator', 'Coordinator', 44, { hue: 168, label: '◆' })}<div class="grow"><b>Coordinator</b> <span class="chip m" title="${esc(S.coord.model || '')}">${esc(shortModel(S.coord.model))}</span> ${S.coord.effort ? `<span class="chip e">${esc(S.coord.effort)}</span>` : ''}<div class="sub" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(S.coord.lastTool || S.coord.lastText || '')}</div></div><span class="faint" style="font-size:12px">${kfmt(S.coord.tools)} tool calls · ${kfmt(totTok(S.coord.tokens))} tok</span></div>`;
     $('#main').innerHTML = h;
   }
   function progressOf(a) {
@@ -1692,7 +1724,7 @@ function clientMain() {
       const st = p.status && p.status !== 'done' ? p.status : '';
       h += `<div class="card post k-${p.kind} ${st ? 'st-' + st : ''}"><div class="ph">${avFor(p.F, 22)}<span class="who">${nameOf(p.F)}</span><span class="arrow">→</span><span class="who">${nameOf(p.T)}</span><span class="badge b-${st || p.kind}">${esc(st ? (st === 'failed' ? 'Failed' : 'Waiting') : p.kind === 'report' ? 'Done' : kindLabel[p.kind] || p.kind)}</span><span class="grow"></span><span class="pn">#${p.n} · ${esc(fmtDT(p.ts))}</span></div>`;
       if (p.title) h += `<div class="pt">${md(p.title, q).replace(/^<p>|<\/p>$/g, '')}</div>`;
-      if (p.meta) h += `<div style="margin-top:4px">${p.meta.model ? `<span class="chip m">${esc(p.meta.model)}</span> ` : ''}${p.meta.effort ? `<span class="chip e">${esc(p.meta.effort)}</span> ` : ''}<span class="chip">${esc(p.meta.type)}</span> <span class="chip">${p.meta.background ? 'background' : 'foreground'}</span></div>`;
+      if (p.meta) h += `<div style="margin-top:4px">${p.T.a ? modelChip(p.T.a) + ' ' : p.meta.model ? `<span class="chip m" title="${esc(p.meta.model)}">${esc(prettyModel(p.meta.model))}</span> ` : ''}${p.meta.effort ? `<span class="chip e">${esc(p.meta.effort)}</span> ` : ''}<span class="chip">${esc(p.meta.type)}</span> <span class="chip">${p.meta.background ? 'background' : 'foreground'}</span></div>`;
       h += postBody('p' + p.seq, p.text || '', q);
       h += '</div>';
     }
@@ -1715,7 +1747,7 @@ function clientMain() {
     const c = S.coord;
     const rows = D.agents.map((a) => {
       const end = a.status === 'running' ? now() : a.outcome ? a.outcome.ts : a.lastTs;
-      return { a, name: a.handle, desc: a.description, model: shortModel(a.model || a.modelObserved), effort: a.effort || '', type: a.type, startTs: a.startTs || a.firstTs || 0, dur: end - (a.startTs || a.firstTs || end), tools: a.tools, files: a.filesCount, status: a.status, tokens: totTok(a.tokens) || (a.notifUsage ? a.notifUsage.tokens : 0), out: a.tokens.output };
+      return { a, name: a.handle, desc: a.description, model: (modelInfo(a) || { label: '' }).label, effort: a.effort || '', type: a.type, startTs: a.startTs || a.firstTs || 0, dur: end - (a.startTs || a.firstTs || end), tools: a.tools, files: a.filesCount, status: a.status, tokens: totTok(a.tokens) || (a.notifUsage ? a.notifUsage.tokens : 0), out: a.tokens.output };
     });
     const k = UI.sort;
     rows.sort((x, y) => (x[k] > y[k] ? 1 : x[k] < y[k] ? -1 : 0) * UI.sortDir);
@@ -2098,7 +2130,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <header><div class="wrap"><div class="hrow"><span class="logo">${LOGO}Swarm</span><h1 id="title">Claude Swarm</h1><select id="pick" class="pick" title="Session"><option>Loading sessions…</option></select><span id="live" class="live"><i></i></span></div>
 <nav><button data-tab="overview" data-label="Overview">Overview</button><button data-tab="board" data-label="Board">Board</button><button data-tab="members" data-label="Members">Members</button><button data-tab="graph" data-label="Graph">Graph</button></nav></div></header>
 <main class="wrap" id="main"><div class="loading">Connecting…</div></main>
-<script>(${clientMain.toString()})();</script></body></html>`;
+<script>${prettyModel.toString()}</script><script>(${clientMain.toString()})();</script></body></html>`;
 
 server.on('error', (e) => {
   console.error('[swarm] server error:', e.message);

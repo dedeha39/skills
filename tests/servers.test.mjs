@@ -74,6 +74,25 @@ test('swarm-view --demo starts and answers /api/health', async () => {
     const h = JSON.parse((await get(port, '/api/health')).body);
     assert.equal(h.ok, true);
     assert.equal((await get(port, '/api/health', `evil.example:${port}`)).status, 403);
+    // page scripts parse; model ids are shown as "Family X.Y"
+    const page = await get(port, '/');
+    assert.equal(page.status, 200);
+    const scripts = [...page.body.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(scripts.length >= 2);
+    for (const js of scripts) assert.doesNotThrow(() => new vm.Script(js));
+    const ctx = vm.createContext({});
+    new vm.Script(scripts[0]).runInContext(ctx);
+    assert.equal(ctx.prettyModel('claude-sonnet-5-5'), 'Sonnet 5.5');
+    assert.equal(ctx.prettyModel('claude-opus-4-1-20250805'), 'Opus 4.1');
+    assert.equal(ctx.prettyModel('claude-3-5-haiku-20241022'), 'Haiku 3.5');
+    assert.equal(ctx.prettyModel('sonnet'), 'Sonnet');
+    assert.equal(ctx.prettyModel('some-other-model'), 'some-other-model');
+    // synthetic demo session: one pending ask and every status represented
+    const snap = JSON.parse((await get(port, '/api/session')).body);
+    assert.equal(snap.asks.length, 1);
+    const statuses = new Set(snap.agents.map((a) => a.status));
+    for (const st of ['running', 'done', 'waiting', 'failed']) assert.ok(statuses.has(st), st);
+    assert.ok(snap.agents.every((a) => a.modelObserved.startsWith('claude-')));
   } finally {
     child.kill();
   }
