@@ -1,0 +1,45 @@
+{
+  "name": "dedeha39-skills",
+  "owner": {
+    "name": "dedeha39",
+    "url": "https://github.com/dedeha39"
+  },
+  "metadata": {
+    "description": "Cross-agent engineering skills: persistent repo memory, session close-out, a local AI usage dashboard and a subagent swarm viewer. Zero dependencies, local-only.",
+    "version": "0.2.0"
+  },
+  "plugins": [
+    {
+      "name": "project-brain",
+      "description": "Persistent, app-independent repository memory: AGENTS.md, journals, ADRs, bug logs, STATUS with assumptions, privacy pre-commit guard and an offline HTML board.",
+      "version": "0.2.0",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/project-brain"]
+    },
+    {
+      "name": "session-close",
+      "description": "End-of-session checklist that writes today's journal, ADRs, bug postmortems and STATUS updates, then runs the privacy check.",
+      "version": "0.2.0",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/session-close"]
+    },
+    {
+      "name": "usage-report",
+      "description": "Local Claude Code, Codex CLI and Antigravity token usage and API-equivalent cost dashboard (static HTML or live server with a 1-line mini strip).",
+      "version": "0.2.0",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/usage-report"]
+    },
+    {
+      "name": "swarm-view",
+      "description": "Local read-only live viewer of a Claude Code coordinator and its subagents: Overview, Board, Members and Graph.",
+      "version": "0.2.0",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/swarm-view"]
+    }
+  ]
+}

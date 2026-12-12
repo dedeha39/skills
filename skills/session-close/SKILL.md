@@ -1,6 +1,11 @@
 ---
 name: session-close
-description: End-of-session and daily memory closure checklist for any repository using Project Brain - logs today's work and real command outputs in docs/journal/, creates numbered ADRs and bug postmortems, updates STATUS.md with open assumptions to verify, syncs GLOSSARY.md and owner-preferences.md, runs privacy checks, and optionally refreshes the HTML Project Brain Board. Use at the end of a work session, before switching models, or when asked to wrap up.
+description: Use at the end of a work session, before switching models, or when the user says "wrap up", "close the session", "end of day" or "log what we did". Runs the Project Brain closure checklist - appends today's work and real command outputs to docs/journal/, writes numbered ADRs and bug postmortems, updates STATUS.md with open assumptions to verify, syncs GLOSSARY.md and owner preferences, runs the privacy check and optionally refreshes the HTML board.
+license: MIT
+compatibility: Any agent that can read and write files and run git. Works best in repos set up with the project-brain skill.
+metadata:
+  version: "0.2.0"
+  author: dedeha39
 ---
 
 # Session Close

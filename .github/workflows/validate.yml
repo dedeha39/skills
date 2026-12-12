@@ -1,0 +1,52 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate SKILL.md frontmatter and marketplace.json
+        run: node scripts/validate-skills.mjs
+      - name: Privacy check (no user paths or private terms)
+        run: node scripts/check-private.js
+      - name: Privacy check script matches the project-brain template
+        run: cmp scripts/check-private.js skills/project-brain/assets/templates/scripts/check-private.js
+      - name: Syntax check all scripts
+        run: |
+          for f in $(git ls-files '*.mjs' '*.js' '*.cjs'); do node --check "$f" || exit 1; done
+      - name: Shell launchers parse
+        run: for f in $(git ls-files '*.sh'); do sh -n "$f" || exit 1; done
+
+  test:
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [18, 22]
+        exclude:
+          - os: macos-latest
+            node: 18
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Unit and smoke tests (node --test, demo data only)
+        shell: bash
+        run: node --test tests/*.test.mjs
+      - name: Static report from synthetic data
+        shell: bash
+        run: node skills/usage-report/scripts/usage-report.mjs --demo --out-dir "$RUNNER_TEMP/demo"
