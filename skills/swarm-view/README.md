@@ -1,0 +1,84 @@
+# swarm-view
+
+A local, live "Swarm" viewer for Claude Code multi-agent sessions: one coordinator conversation and its subagents. It is laid out like a team dashboard with four tabs: **Overview**, **Board**, **Members** and **Graph**.
+
+![Overview](docs/screenshots/overview.png)
+
+| Board | Members |
+|---|---|
+| ![Board](docs/screenshots/board.png) | ![Members](docs/screenshots/members.png) |
+
+| Graph (hive) | Graph (mentions) |
+|---|---|
+| ![Graph](docs/screenshots/graph.png) | ![Graph mentions](docs/screenshots/graph-mentions.png) |
+
+*The screenshots show the built-in `--demo` session. All its data is fictional.*
+
+## Features
+
+- **Zero dependencies.** A single Node file (`scripts/swarm-live.mjs`, Node 18+) with all HTML, CSS and JS inline. No CDN, no build step.
+- **Local and read-only.**
+  - It binds to `127.0.0.1` by default and refuses requests whose Host header isn't a loopback name (DNS-rebinding guard).
+  - A strict CSP stops the page from loading anything that isn't on the server itself.
+  - It never writes to `~/.claude`.
+- **Live.** It watches the session files (`fs.watch` plus a 5 s stat poll fallback), parses new bytes incrementally from a stored offset, and pushes deltas over Server-Sent Events. Updates are debounced to at most one per second.
+- **Handles big sessions.** Files are read in 4 MB chunks and the server yields between chunks. Bookkeeping records are skipped before `JSON.parse`. A 1 GB transcript opens in about 7 s, and after that only new bytes are read. A partially written last line is left for the next read.
+- **Robust.** Unknown record types, missing fields, truncated or garbled lines and broken `meta.json` files are skipped, never fatal. This was fuzz-tested.
+
+## Install as a skill
+
+Copy this folder to `~/.claude/skills/swarm-view/` (or into a plugin's `skills/` directory). Then ask Claude "show my subagents" or "swarm view". You can also run it directly:
+
+```bash
+node scripts/swarm-live.mjs --open          # all platforms
+scripts/swarm-live.sh                        # macOS / Linux: background + open browser
+scripts\swarm-live.cmd                       # Windows: hidden background + open browser
+node scripts/swarm-live.mjs --demo --open    # fictional demo session
+```
+
+| Flag | Env | Default |
+|---|---|---|
+| `--port N` | `SWARM_PORT` | `3848` |
+| `--host H` | `SWARM_HOST` | `127.0.0.1` (non-loopback prints a warning) |
+| `--projects-dir DIR` | `SWARM_PROJECTS_DIR` | `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`) |
+| `--open` | | open the browser |
+| `--demo` | | built-in synthetic session; reads no files |
+
+The launchers pass any extra arguments through. Logs go to `$TMPDIR/swarm-live.log` or `%TEMP%\swarm-live.log`. To stop it, press Ctrl+C in a foreground terminal or end the PID shown at `/api/health`.
+
+## Endpoints
+
+| Path | What |
+|---|---|
+| `/` | UI. Pick a session with `?s=<project-dir>/<session-id>`; with none, it opens the newest session that has subagents. A hash such as `#graph-mentions` opens a tab or mode directly. |
+| `/events?s=…` | SSE: `snap`, then `delta` (new posts plus current agents, plan and asks), `progress` while loading, and `tick` every 30 s. Statuses are re-pushed when they change with time. |
+| `/api/session?s=…` | Full JSON snapshot |
+| `/api/agent?s=…&id=…` | One agent's brief, report, files and tool counts |
+| `/api/sessions` | Sessions across projects, newest first |
+| `/api/health` | `{ok, pid, port, demo}` |
+
+## Where the data comes from
+
+Transcripts are read from `<projects>/<project-dir>/<session-id>.jsonl` (the coordinator) and `<projects>/<project-dir>/<session-id>/subagents/agent-<id>.jsonl` plus `agent-<id>.meta.json` (each subagent).
+
+| UI | Records |
+|---|---|
+| Title | `custom-title.json` or a `custom-title` record, otherwise the first human message |
+| Live dot | The main transcript changed in the last 2 minutes |
+| Goal, "N of M tasks done" | Latest `mcp__ccd_turn__update_plan` or `TodoWrite` items. The "Request" line is the last human message before the first agent launch. |
+| Needs you | The latest `mcp__ccd_turn__wrap_up` that has an `ask`, plus `AskUserQuestion` calls without a tool_result. They stay pending until the next user turn with `origin.kind: "human"`. Task notifications, hand-backs and the wrap_up's own tool_result don't count as answers. |
+| Agents | `meta.json` (description, agentType, model, effort, requestShape, toolUseId). The `Agent` tool_use input and its tool_result (`toolUseResult.agentId`, `resolvedModel`). From the agent's transcript: tool calls, `message.usage` (once per message id), Write/Edit paths plus shell redirect targets, last activity, and its own plan for the progress bar. |
+| Model / effort chips | What the Agent call requested. When nothing was requested, the model observed in the transcript is shown marked "obs", and effort shows "default · <observed per-turn effort>". |
+| Status | **done**: `SubagentHandback`, an `[Subagent hand-back]` agent-message, a completed task-notification or a completed foreground Agent result. **failed**: a failed/killed/stopped notification or `TaskStop`. **waiting**: an interim "waiting on background work" notification, or idle. **running**: the transcript was written in the last 3 minutes. "· resumed" means the agent did more work after handing back. |
+| Board | Agent prompts (briefs), `SendMessage` in both directions, hand-backs (deduplicated across the peer message, queued_command and SubagentHandback records), agent `<task-notification>`s, human turns, and the coordinator's asks |
+| Graph | Workstreams group agents by description (a shared `Prefix: …` forms one group; web-fetch helpers go to "Other"). Replay steps through posts from 30 minutes before the first agent launch. Agents not yet started are dimmed, and statuses are shown as of the scrubbed time. Mentions draws one arrow per sender → receiver pair. |
+
+## Known gaps
+
+- Files written by scripts the agents run (python, node) aren't attributed. Only Write/Edit and shell `>`/`tee`/`Set-Content` targets are.
+- Main-transcript `subagent_file_changes` records don't name the agent, so they aren't used.
+- "Waiting" can't tell an agent blocked on a long monitor apart from a stalled one.
+- An ask answered outside chat (no new human message) stays pending.
+- Token counts aren't priced.
+- The record format is internal to Claude Code and may change. Unknown records are ignored, so a format change can blank a field but won't crash the viewer.
+- Tested on Windows 11 with Node 24. The code avoids newer APIs so it should run on Node 18+, but it hasn't been run on 18, macOS or Linux yet.
