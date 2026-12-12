@@ -40,11 +40,35 @@ Plugins: `project-brain`, `session-close`, `usage-report`, `swarm-view`.
 | [`project-brain`](skills/project-brain/SKILL.md) | Repo memory that survives lost chats and model switches: AGENTS.md, daily journals, numbered ADRs, bug logs, STATUS with open assumptions, privacy pre-commit hook | "set up project memory", "where were we?" | any agent; Node 18+ for the hook and board |
 | [`session-close`](skills/session-close/SKILL.md) | A closing checklist that writes the journal, ADRs, bug notes and STATUS before you leave | "wrap up the session" | any agent, git |
 | [`usage-report`](skills/usage-report/SKILL.md) | Token usage and API-equivalent cost for Claude Code, Codex CLI and Antigravity, per day, project, model and subagent; static report or live dashboard with a 1-line mini strip | "how much did I use Claude this week?" | Node 18+ |
-| [`swarm-view`](skills/swarm-view/SKILL.md) | Live read-only view of a Claude Code coordinator and its subagents: Overview, Board, Members, Graph | "show my subagents" | Node 18+ |
+| [`swarm-view`](skills/swarm-view/SKILL.md) | Live read-only view of a Claude Code coordinator and its subagents: Overview, Board, Members, Graph, with replay | "show my subagents" | Node 18+ |
 
 | Telemetry | Mini strip | Project Brain docs |
 |---|---|---|
 | ![Telemetry](docs/images/dashboard-telemetry.png) | ![Mini strip](docs/images/dashboard-mini.png) | ![Brain](docs/images/dashboard-brain.png) |
+
+### swarm-view
+
+![swarm-view Overview: goal, tasks done, a pending "Needs you" ask and one thread per subagent (synthetic demo data)](skills/swarm-view/docs/screenshots/overview.png)
+
+| Graph (hive, replay) | Board | Members |
+|---|---|---|
+| ![swarm-view Graph](skills/swarm-view/docs/screenshots/graph.png) | ![swarm-view Board](skills/swarm-view/docs/screenshots/board.png) | ![swarm-view Members](skills/swarm-view/docs/screenshots/members.png) |
+
+<sub>From `swarm-view --demo`: a fictional session with six agents. Models are shown by name and version, e.g. "Sonnet 5.5".</sub>
+
+## Agent compatibility
+
+Every skill is a plain `SKILL.md` plus Node scripts, so any agent that loads skills can run it. The table shows what each skill can *see* in each agent.
+
+| Skill | Claude Code | Codex CLI | Antigravity | Notes |
+|---|---|---|---|---|
+| `project-brain` | Yes | Yes | Yes | Writes `AGENTS.md` (read natively by Codex and Antigravity) and `CLAUDE.md`. The privacy guard is a git pre-commit hook, not an agent hook. |
+| `session-close` | Yes | Yes | Yes | A plain checklist; needs git. |
+| `usage-report` | Yes | Yes | Yes | Reads `~/.claude/projects`, `~/.codex/sessions` and `~/.gemini/antigravity/brain` (token counts only). The Codex parser is tested with synthetic records. |
+| `swarm-view` | Yes | Runs, shows Claude Code sessions only | Runs, shows Claude Code sessions only | Codex logs have no known parent/child agent link. Antigravity's JSON files have one, but an adapter isn't built yet. See [swarm-view: Agent support](skills/swarm-view/README.md#agent-support-claude-code-only-for-now). |
+
+- Skill instructions use `${CLAUDE_SKILL_DIR}/scripts/...`. Claude Code fills that in; other agents are told in each `SKILL.md` to use the `scripts/` folder next to it.
+- No skill depends on Claude Code hooks. `claude-dev-mod/` is a separate, optional Claude Code desktop mod and is not part of any skill.
 
 ## Privacy
 
