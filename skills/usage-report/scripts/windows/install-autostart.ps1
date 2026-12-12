@@ -19,10 +19,18 @@ if ($Repos -and $Repos.Count -gt 0) {
       $resolved += (Resolve-Path $r).Path
     }
   }
-  $reposFile = Join-Path $here 'repos.json'
-  $json = ConvertTo-Json -InputObject @($resolved)
-  [System.IO.File]::WriteAllText($reposFile, $json, (New-Object System.Text.UTF8Encoding($false)))
-  "repos.json written with $($resolved.Count) repo(s)"
+  # Repos go into the per-user config file read by usage-live.mjs (%APPDATA%\usage-report\config.json).
+  $cfgDir = Join-Path $env:APPDATA 'usage-report'
+  New-Item -ItemType Directory -Force $cfgDir | Out-Null
+  $cfgFile = Join-Path $cfgDir 'config.json'
+  $cfg = @{}
+  if (Test-Path $cfgFile) {
+    try { (Get-Content $cfgFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value } } catch {}
+  }
+  $cfg['repos'] = @($resolved)
+  $json = ConvertTo-Json -InputObject $cfg -Depth 4
+  [System.IO.File]::WriteAllText($cfgFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+  "config.json written with $($resolved.Count) repo(s): $cfgFile"
 }
 
 $startupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'

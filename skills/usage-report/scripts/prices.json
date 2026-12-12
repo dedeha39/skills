@@ -1,0 +1,72 @@
+{
+  "$comment": "USD per million tokens (MTok), standard tier, global endpoints. Edit freely; add overrides in <config dir>/prices.local.json instead of editing this file. Models not listed here are shown as 'unpriced' (never silently $0).",
+  "currency": "USD",
+  "unit": "per 1M tokens",
+  "lastVerified": "2026-12-12",
+  "sources": {
+    "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "google": "https://aistudio.google.com/docs/pricing",
+    "openai": "https://developers.openai.com/api/docs/pricing"
+  },
+  "defaults": {
+    "cacheWrite5mMultiplier": 1.25,
+    "cacheWrite1hMultiplier": 2
+  },
+  "aliases": {
+    "$comment": "Map an exact (normalized) model id to a priced model id, e.g. a proxy name. Keys are lower-case.",
+    "claude-mythos-5-2": "claude-fable-5-2",
+    "claude-mythos-5-1": "claude-fable-5-1",
+    "claude-mythos-5": "claude-fable-5"
+  },
+  "models": {
+    "claude-fable-5-2": { "input": 8, "output": 40, "cacheWrite5m": 10, "cacheWrite1h": 16, "cacheRead": 0.2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-fable-5-1": { "input": 10, "output": 50, "cacheWrite5m": 12.5, "cacheWrite1h": 20, "cacheRead": 0.25, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-fable-5": { "input": 10, "output": 50, "cacheWrite5m": 12.5, "cacheWrite1h": 20, "cacheRead": 1, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-opus-5-5": { "input": 4, "output": 20, "cacheWrite5m": 5, "cacheWrite1h": 8, "cacheRead": 0.2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-opus-5": { "input": 5, "output": 25, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "cacheRead": 0.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-opus-4-8": { "input": 5, "output": 25, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "cacheRead": 0.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-opus-4-7": { "input": 5, "output": 25, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "cacheRead": 0.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-opus-4-6": { "input": 5, "output": 25, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "cacheRead": 0.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-opus-4-5": { "input": 5, "output": 25, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "cacheRead": 0.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-opus-4-1": { "input": 15, "output": 75, "cacheWrite5m": 18.75, "cacheWrite1h": 30, "cacheRead": 1.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-opus-4": { "input": 15, "output": 75, "cacheWrite5m": 18.75, "cacheWrite1h": 30, "cacheRead": 1.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-sonnet-5-5": { "input": 2, "output": 10, "cacheWrite5m": 2.5, "cacheWrite1h": 4, "cacheRead": 0.1, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-sonnet-5": { "input": 2, "output": 10, "cacheWrite5m": 2.5, "cacheWrite1h": 4, "cacheRead": 0.2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-sonnet-4-6": { "input": 3, "output": 15, "cacheWrite5m": 3.75, "cacheWrite1h": 6, "cacheRead": 0.3, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-sonnet-4-5": { "input": 3, "output": 15, "cacheWrite5m": 3.75, "cacheWrite1h": 6, "cacheRead": 0.3, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-sonnet-4": { "input": 3, "output": 15, "cacheWrite5m": 3.75, "cacheWrite1h": 6, "cacheRead": 0.3, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-haiku-5-5": {
+      "input": 0.1, "output": 0.5, "cacheWrite5m": 0.125, "cacheWrite1h": 0.2, "cacheRead": 0.01,
+      "longContext": { "thresholdTokens": 100000, "input": 0.5, "output": 2.5, "cacheWrite5m": 0.625, "cacheWrite1h": 1, "cacheRead": 0.05 },
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12"
+    },
+    "claude-haiku-4-5": { "input": 1, "output": 5, "cacheWrite5m": 1.25, "cacheWrite1h": 2, "cacheRead": 0.1, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+
+    "gemini-4-carbon": { "input": 4, "output": 20, "cacheRead": 0.2, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-4-neon": { "input": 3, "output": 15, "cacheRead": 0.15, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-4-hydrogen": { "input": 1.5, "output": 7.5, "cacheRead": 0.075, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-4-argon": { "input": 4, "output": 20, "cacheRead": 0.2, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-3.8-flash": { "input": 0.75, "output": 3.75, "cacheRead": 0.075, "note": "2026 rate; the source lists higher rates from 2027-01-01", "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-3.6-flash": { "input": 0.75, "output": 3.75, "cacheRead": 0.075, "note": "2026 rate; the source lists higher rates from 2027-01-01", "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-3.5-flash-lite": { "input": 0.3, "output": 2.5, "cacheRead": 0.03, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-3.1-flash-lite": { "input": 0.25, "output": 1.5, "cacheRead": 0.025, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-3.1-pro-preview": {
+      "input": 2, "output": 12, "cacheRead": 0.2,
+      "longContext": { "thresholdTokens": 200000, "input": 4, "output": 18, "cacheRead": 0.4 },
+      "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12"
+    },
+    "gemini-3-flash-preview": { "input": 0.5, "output": 3, "cacheRead": 0.05, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-2.5-flash-lite": { "input": 0.1, "output": 0.4, "cacheRead": 0.01, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+
+    "gpt-5.6-sol": { "input": 5, "output": 30, "cacheRead": 0.5, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
+    "gpt-5.6-terra": { "input": 2, "output": 12, "cacheRead": 0.2, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
+    "gpt-5.6-luna": { "input": 0.2, "output": 1.2, "cacheRead": 0.02, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
+    "gpt-5.5": { "input": 5, "output": 30, "cacheRead": 0.5, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
+    "gpt-5.4": { "input": 2.5, "output": 15, "cacheRead": 0.25, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
+    "gpt-5.4-mini": { "input": 0.75, "output": 4.5, "cacheRead": 0.075, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
+    "gpt-5.4-nano": { "input": 0.2, "output": 1.25, "cacheRead": 0.02, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
+    "gpt-5.3-codex": { "input": 1.75, "output": 14, "cacheRead": 0.175, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
+    "gpt-5.2": { "input": 1.75, "output": 14, "cacheRead": 0.175, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
+    "gpt-5.1": { "input": 1.25, "output": 10, "cacheRead": 0.125, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" }
+  }
+}

@@ -1,6 +1,6 @@
 // Optional Claude Code prompt-band mod: displays current session cost (main model vs. sub-agents),
-// 5-hour / 7-day plan limits, and 7-day / all-time totals read from %USERPROFILE%\claude-usage\usage-summary.json
-// (written by scripts/usage-report.mjs). API-equivalent estimates only; subscriptions bill the plan.
+// 5-hour / 7-day plan limits, and 7-day / all-time totals read from usage-summary.json in the usage-report data dir
+// (or the v0.1 %USERPROFILE%\claude-usage folder), written by skills/usage-report/scripts/usage-report.mjs. API-equivalent estimates only; subscriptions bill the plan.
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
@@ -24,10 +24,20 @@ export const register: Register = (on) => {
 
   const readSummary = async ($) => {
     if (!home) home = $.plugin.root.split(/[\\/]\.claude[\\/]/)[0]
-    try {
-      summary = JSON.parse(await $.fs.read(`${home}/claude-usage/usage-summary.json`)) as Summary
-    } catch {
-      summary = null
+    summary = null
+    // v0.2 writes to the per-user data dir; v0.1 installs keep ~/claude-usage.
+    for (const p of [
+      `${home}/AppData/Local/usage-report/usage-summary.json`,
+      `${home}/Library/Application Support/usage-report/usage-summary.json`,
+      `${home}/.local/share/usage-report/usage-summary.json`,
+      `${home}/claude-usage/usage-summary.json`,
+    ]) {
+      try {
+        summary = JSON.parse(await $.fs.read(p)) as Summary
+        break
+      } catch {
+        // try the next location
+      }
     }
   }
 

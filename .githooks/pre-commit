@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+
+node scripts/check-private.js
+node scripts/validate-skills.mjs

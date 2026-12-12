@@ -5,10 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-import { createSubprojectTracker, listChildSubprojects, parseCodexRecords, renderDashboardHtml } from '../scripts/usage-report.mjs';
+import { createSubprojectTracker, listChildSubprojects, parseCodexRecords, renderDashboardHtml } from '../skills/usage-report/scripts/usage-report.mjs';
 
 const require = createRequire(import.meta.url);
-const board = require('../tools/project-brain-board.js');
+const board = require('../skills/project-brain/scripts/project-brain-board.js');
 
 test('parseCodexRecords parses session_meta, turn_context, and last_token_usage events', () => {
   const recs = [
