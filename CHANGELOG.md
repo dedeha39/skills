@@ -16,6 +16,8 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 - `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, issue and PR templates, `scripts/validate-skills.mjs`, root `scripts/check-private.js`.
 
 ### Changed
+- `swarm-view`: model chips show the name and version (`claude-sonnet-5-5` → "Sonnet 5.5"); a requested alias such as `sonnet` gets the version seen in the transcript. Effort shows "default · <observed>" when the Agent call set none.
+- `swarm-view`: Claude Code only, documented. Codex CLI and Antigravity were checked against real local files: no adapter yet (see `skills/swarm-view/README.md`). README has swarm-view screenshots and an agent compatibility table.
 - Skills are self-contained: `usage-report` scripts moved to `skills/usage-report/scripts/`, `project-brain-board.js` to `skills/project-brain/scripts/`. `SKILL.md` files reference them via `${CLAUDE_SKILL_DIR}`. `npx skills add dedeha39/skills --skill usage-report` now installs a working skill.
 - `usage-live`: incremental collection. Each log is tracked by `{offset, size, mtime, head}` and only appended bytes are parsed; truncated or replaced files are re-read. Steady-state CPU on a 1.6 GB log set dropped from ~97% of a core to ~3%.
 - `usage-live`: static HTML page + `/api/data` + SSE `delta` events instead of embedding all data (and all Project Brain documents) in every page and SSE message. `/` went from 5.3 MB to 78 KB, `/?mini=1` from 5.3 MB to 2.6 KB; full Brain documents load only in the Brain view.

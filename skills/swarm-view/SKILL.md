@@ -2,7 +2,7 @@
 name: swarm-view
 description: Use when the user says "show my subagents", "what are my agents doing", "swarm view", "agent board", "open the swarm", "who is doing what", "show the coordinator and its agents", or asks to visualize, monitor or replay a Claude Code multi-agent session (a coordinator conversation with background subagents). Starts a local, zero-dependency, read-only live web viewer on http://127.0.0.1:3848 with four tabs. Overview has the goal, tasks done, "needs you" asks and one thread card per agent. Board is a chronological feed of briefs, messages and hand-back reports. Members is a sortable table with model, effort, tools, files and tokens. Graph is a honeycomb with replay and message arrows. It reads ~/.claude/projects transcripts and never writes to them; it makes no network calls beyond localhost. Works on Windows, macOS and Linux with Node 18+.
 license: MIT
-compatibility: Node.js 18 or newer. Claude Code transcripts in ~/.claude/projects; no network access needed.
+compatibility: Node.js 18 or newer. Shows Claude Code sessions (~/.claude/projects) only; it can be started from Codex or Antigravity too, but their own sessions are not read yet. No network access needed.
 metadata:
   version: "0.2.0"
   author: dedeha39
@@ -23,7 +23,7 @@ A live view of a Claude Code multi-agent session, built from the local transcrip
    ```bash
    node "${CLAUDE_SKILL_DIR}/scripts/swarm-live.mjs" --open
    ```
-   Run that with the Bash tool's background option, not `&` inside a foreground command. If background runs aren't available, use the launchers: `scripts/swarm-live.sh` (macOS/Linux) or `scripts/swarm-live.cmd` (Windows). Both start the server detached and open the browser.
+   If `${CLAUDE_SKILL_DIR}` is not substituted (agents other than Claude Code), use the `scripts/` folder next to this file. Run that with the Bash tool's background option, not `&` inside a foreground command. If background runs aren't available, use the launchers: `scripts/swarm-live.sh` (macOS/Linux) or `scripts/swarm-live.cmd` (Windows). Both start the server detached and open the browser.
 3. Tell the user the URL `http://127.0.0.1:3848/` and which session it shows. By default it shows the newest session that has subagents; the header has a session picker. To link a specific session use `/?s=<project-dir>/<session-id>`. The current session's id is the name of its transcript file under `~/.claude/projects/<project-dir>/`.
 
 Requires Node.js 18 or newer (`node --version`). There is nothing to install.
@@ -51,7 +51,7 @@ Requires Node.js 18 or newer (`node --version`). There is nothing to install.
   - `@agent → @coordinator` hand-back reports and status notifications.
   - `@human → @coordinator` messages.
   - Search and a filter by agent.
-- **Members**: model (requested, or observed and marked "obs"), effort ("default · medium" when none was requested but turns ran at medium), type, start, duration, tool calls, files, status and tokens.
+- **Members**: model as a name and version, e.g. "Sonnet 5.5" (requested on the Agent call, or observed in the transcript and marked "obs"), effort ("default · medium" when none was requested but turns ran at medium), type, start, duration, tool calls, files, status and tokens.
 - **Graph**
   - A honeycomb: the coordinator in the centre, one hexagon per workstream, the border colour showing status.
   - Replay controls step through the posts over time.
@@ -62,6 +62,10 @@ Statuses:
 - **done**: it handed back. "· resumed" means it was messaged again afterwards.
 - **waiting**: idle, or waiting on its own background work.
 - **failed**: failed, killed or stopped.
+
+## Agent support
+
+It reads **Claude Code** transcripts only. Codex CLI and Antigravity sessions are not shown yet: the README explains what is missing. If the user asks about Codex or Antigravity agents, say so instead of pointing the viewer at their folders.
 
 ## Rules when using this skill
 
