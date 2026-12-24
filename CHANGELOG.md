@@ -2,6 +2,14 @@
 
 All notable changes to this repository. Versions follow [Semantic Versioning](https://semver.org/); skill versions live in each `SKILL.md` (`metadata.version`) and in `.claude-plugin/marketplace.json`.
 
+## [Unreleased]
+
+### Added
+- `swarm-view` 0.3.0: new main page, a 3D beehive (three.js, included in the skill, no CDN). Cells are agents, height is output tokens, fill is status, messages are bees; with replay, feed, members, agent detail, English and Turkish. The four-tab view moved to `/classic`.
+
+### Fixed
+- `swarm-view`: the plan progress follows `update_plan` calls that only move steps (`advance`, `done`, `start`) and the final `wrap_up`. It used to stay at the first step.
+
 ## [0.2.0] - unreleased
 
 ### Added

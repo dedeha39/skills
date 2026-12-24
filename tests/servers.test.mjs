@@ -75,7 +75,7 @@ test('swarm-view --demo starts and answers /api/health', async () => {
     assert.equal(h.ok, true);
     assert.equal((await get(port, '/api/health', `evil.example:${port}`)).status, 403);
     // page scripts parse; model ids are shown as "Family X.Y"
-    const page = await get(port, '/');
+    const page = await get(port, '/classic');
     assert.equal(page.status, 200);
     const scripts = [...page.body.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     assert.ok(scripts.length >= 2);
@@ -87,6 +87,10 @@ test('swarm-view --demo starts and answers /api/health', async () => {
     assert.equal(ctx.prettyModel('claude-3-5-haiku-20241022'), 'Haiku 3.5');
     assert.equal(ctx.prettyModel('sonnet'), 'Sonnet');
     assert.equal(ctx.prettyModel('some-other-model'), 'some-other-model');
+    // hive UI: page, its local modules, and nothing outside ui/
+    assert.match((await get(port, '/')).body, /src="\/ui\/app\.js"/);
+    for (const f of ['app.js', 'hive.js', 'app.css', 'vendor/three.module.min.js', 'vendor/three.core.min.js']) assert.equal((await get(port, '/ui/' + f)).status, 200, f);
+    for (const f of ['../swarm-live.mjs', '%2e%2e/swarm-live.mjs', 'package.json', 'nope.js']) assert.equal((await get(port, '/ui/' + f)).status, 404, f);
     // synthetic demo session: one pending ask and every status represented
     const snap = JSON.parse((await get(port, '/api/session')).body);
     assert.equal(snap.asks.length, 1);

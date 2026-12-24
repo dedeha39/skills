@@ -35,8 +35,8 @@
     },
     {
       "name": "swarm-view",
-      "description": "Local read-only live viewer of a Claude Code coordinator and its subagents: Overview, Board, Members and Graph.",
-      "version": "0.2.0",
+      "description": "Local read-only live viewer of a Claude Code coordinator and its subagents: a 3D beehive with replay, feed and members.",
+      "version": "0.3.0",
       "source": "./",
       "strict": false,
       "skills": ["./skills/swarm-view"]

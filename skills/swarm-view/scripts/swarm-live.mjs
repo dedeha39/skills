@@ -173,6 +173,21 @@ function addUsage(t, u) {
   t.cacheRead += u.cache_read_input_tokens || 0;
   t.cacheWrite += u.cache_creation_input_tokens || 0;
 }
+// update_plan calls without items move the existing plan: advance, or 1-based done / start.
+function movePlan(items, i) {
+  const out = items.map((x) => ({ ...x }));
+  const on = (v) => v === true || v === 'true';
+  const list = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.match(/\d+/g) || [] : []).map(Number);
+  if (on(i.advance)) {
+    for (const x of out) if (x.status === 'in_progress') x.status = 'completed';
+    const next = out.find((x) => x.status === 'pending');
+    if (next) next.status = 'in_progress';
+  }
+  for (const n of list(i.done)) if (out[n - 1]) out[n - 1].status = 'completed';
+  const start = out[Number(i.start) - 1];
+  if (start) start.status = 'in_progress';
+  return out;
+}
 function planFrom(input) {
   const items = Array.isArray(input && input.items) ? input.items : Array.isArray(input && input.todos) ? input.todos : null;
   if (!items) return null;
@@ -418,7 +433,10 @@ function mainAssistant(st, r, ts) {
     } else if (b.name === 'mcp__ccd_turn__update_plan' || b.name === 'TodoWrite') {
       const p = planFrom(i);
       if (p) st.plan = { items: p, ts };
+      else if (st.plan) st.plan = { items: movePlan(st.plan.items, i), ts };
     } else if (b.name === 'mcp__ccd_turn__wrap_up') {
+      // wrap_up also checks off the step that was still in progress
+      if (st.plan) st.plan = { items: st.plan.items.map((x) => (x.status === 'in_progress' ? { ...x, status: 'completed' } : x)), ts };
       if (i.ask) {
         const ask = { id: b.id, kind: 'wrap_up', ts, text: String(i.ask), recap: cap(String(i.recap || ''), 2000), options: (Array.isArray(i.actions) ? i.actions : []).map((x) => String((x && x.label) || '')).filter(Boolean), answered: false };
         st.asks.push(ask);
@@ -553,6 +571,7 @@ function handleSub(st, a, r) {
     } else if (b.name === 'mcp__ccd_turn__update_plan' || b.name === 'TodoWrite') {
       const p = planFrom(i);
       if (p) a.plan = p;
+      else if (a.plan) a.plan = movePlan(a.plan, i);
     }
   }
 }
@@ -1201,7 +1220,25 @@ const server = http.createServer(async (req, res) => {
     }
     const u = new URL(req.url || '/', 'http://127.0.0.1');
     const p = u.pathname;
-    if (p === '/' || p === '/index.html') {
+    const asset = p === '/' ? 'index.html' : (/^\/ui\/((?:vendor\/)?[a-z0-9.-]+\.(?:js|css|woff2))$/.exec(p) || [])[1];
+    if (asset && !(DEMO && u.searchParams.get('snapshot') === '1')) {
+      const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', woff2: 'font/woff2' };
+      let body;
+      try {
+        body = await fsp.readFile(new URL('./ui/' + asset, import.meta.url));
+      } catch {
+        res.writeHead(404, SEC_HEADERS);
+        return res.end('not found');
+      }
+      res.writeHead(200, {
+        'Content-Type': types[asset.split('.').pop()],
+        'Cache-Control': 'no-cache',
+        'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'",
+        ...SEC_HEADERS,
+      });
+      return res.end(body);
+    }
+    if (p === '/' || p === '/classic') {
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-cache',

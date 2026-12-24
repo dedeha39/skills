@@ -40,7 +40,7 @@ Plugins: `project-brain`, `session-close`, `usage-report`, `swarm-view`.
 | [`project-brain`](skills/project-brain/SKILL.md) | Repo memory that survives lost chats and model switches: AGENTS.md, daily journals, numbered ADRs, bug logs, STATUS with open assumptions, privacy pre-commit hook | "set up project memory", "where were we?" | any agent; Node 18+ for the hook and board |
 | [`session-close`](skills/session-close/SKILL.md) | A closing checklist that writes the journal, ADRs, bug notes and STATUS before you leave | "wrap up the session" | any agent, git |
 | [`usage-report`](skills/usage-report/SKILL.md) | Token usage and API-equivalent cost for Claude Code, Codex CLI and Antigravity, per day, project, model and subagent; static report or live dashboard with a 1-line mini strip | "how much did I use Claude this week?" | Node 18+ |
-| [`swarm-view`](skills/swarm-view/SKILL.md) | Live read-only view of a Claude Code coordinator and its subagents: Overview, Board, Members, Graph, with replay | "show my subagents" | Node 18+ |
+| [`swarm-view`](skills/swarm-view/SKILL.md) | Live read-only 3D beehive of a Claude Code coordinator and its subagents, with feed, members and replay | "show my subagents" | Node 18+ |
 
 | Telemetry | Mini strip | Project Brain docs |
 |---|---|---|
@@ -48,11 +48,11 @@ Plugins: `project-brain`, `session-close`, `usage-report`, `swarm-view`.
 
 ### swarm-view
 
-![swarm-view Overview: goal, tasks done, a pending "Needs you" ask and one thread per subagent (synthetic demo data)](skills/swarm-view/docs/screenshots/overview.png)
+![swarm-view: a 3D beehive, the coordinator in the middle and one cell per subagent (synthetic demo data)](skills/swarm-view/docs/screenshots/hive.jpg)
 
-| Graph (hive, replay) | Board | Members |
+| Agent detail | Feed | Members |
 |---|---|---|
-| ![swarm-view Graph](skills/swarm-view/docs/screenshots/graph.png) | ![swarm-view Board](skills/swarm-view/docs/screenshots/board.png) | ![swarm-view Members](skills/swarm-view/docs/screenshots/members.png) |
+| ![swarm-view agent detail](skills/swarm-view/docs/screenshots/hive-agent.jpg) | ![swarm-view feed](skills/swarm-view/docs/screenshots/hive-feed.jpg) | ![swarm-view members](skills/swarm-view/docs/screenshots/hive-members.jpg) |
 
 <sub>From `swarm-view --demo`: a fictional session with six agents. Models are shown by name and version, e.g. "Sonnet 5.5".</sub>
 
