@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swarm</title>
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+<canvas id="sea" aria-hidden="true"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<header>
+  <div class="top">
+    <select id="session" aria-label="Session"></select>
+    <span class="live" id="live"></span>
+    <span class="grow"></span>
+    <nav id="tabs"></nav>
+    <a href="/classic" id="classic"></a>
+    <button type="button" id="lang"></button>
+  </div>
+  <h1 id="title">…</h1>
+  <p id="goal"></p>
+  <div class="counts" id="counts"></div>
+  <div class="plan" id="plan"></div>
+</header>
+<aside id="ask" hidden></aside>
+<aside id="sheet" hidden></aside>
+<footer>
+  <button type="button" id="play"></button>
+  <div class="scrub"><canvas id="pulse" aria-hidden="true"></canvas><input type="range" id="time" min="0" max="1000" value="1000"></div>
+  <output id="clock"></output>
+</footer>
+<script type="module" src="/ui/app.js"></script>
+</body>
+</html>

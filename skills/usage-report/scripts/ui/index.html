@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Token harcaması</title>
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+<header class="hero" id="hero">
+  <nav class="bar">
+    <div class="seg" id="period" role="group"></div>
+    <div class="seg" id="measure" role="group"></div>
+    <span class="live" id="live"><i></i><span data-t="live"></span></span>
+    <span class="grow"></span>
+    <a href="/detail" data-t="classic"></a><a href="/detail?view=notes" data-t="brain"></a><a href="/classic" data-t="old"></a>
+    <button id="lang" type="button">EN</button>
+  </nav>
+  <div class="top">
+    <div class="lead">
+      <p id="what"></p>
+      <h1 id="big">…</h1>
+      <p id="sub"></p>
+    </div>
+    <ul class="models" id="top"></ul>
+  </div>
+  <div class="stage">
+    <canvas id="blocks" aria-hidden="true"></canvas>
+    <div id="dates" aria-hidden="true"></div>
+    <div class="tip" id="tip" hidden></div>
+  </div>
+</header>
+<main>
+  <section class="band" id="s-days"></section>
+  <section class="band blue" id="s-projects"></section>
+  <section class="band" id="s-models"></section>
+  <section class="band black" id="s-local"></section>
+  <section class="band" id="limits" aria-live="polite"></section>
+</main>
+<script type="module" src="/ui/app.js"></script>
+</body>
+</html>

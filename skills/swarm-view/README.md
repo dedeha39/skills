@@ -1,6 +1,21 @@
 # swarm-view
 
-A local, live "Swarm" viewer for Claude Code multi-agent sessions: one coordinator conversation and its subagents. It is laid out like a team dashboard with four tabs: **Overview**, **Board**, **Members** and **Graph**.
+A local, live "Swarm" viewer for Claude Code multi-agent sessions: one coordinator conversation and its subagents, drawn as a 3D beehive.
+
+![Hive](docs/screenshots/hive.jpg)
+
+- The dark cell in the middle is the coordinator. Every subagent is a cell around it, in the order they started.
+- Cell height is output tokens. The fill is the status: orange running, cream done, low amber waiting, red failed.
+- Every message is a bee flying from sender to receiver. **Watch from the start** replays the whole session.
+- Scroll to zoom, drag to turn, click a cell for its brief, report, files and tools. English and Turkish.
+
+| Agent detail | Feed | Members |
+|---|---|---|
+| ![Agent detail](docs/screenshots/hive-agent.jpg) | ![Feed](docs/screenshots/hive-feed.jpg) | ![Members](docs/screenshots/hive-members.jpg) |
+
+## Classic view
+
+The earlier dashboard with four tabs (**Overview**, **Board**, **Members**, **Graph**) is still at `/classic`.
 
 ![Overview](docs/screenshots/overview.png)
 
@@ -16,7 +31,7 @@ A local, live "Swarm" viewer for Claude Code multi-agent sessions: one coordinat
 
 ## Features
 
-- **Zero dependencies.** A single Node file (`scripts/swarm-live.mjs`, Node 18+) with all HTML, CSS and JS inline. No CDN, no build step.
+- **Nothing to install.** One Node file (`scripts/swarm-live.mjs`, Node 18+) serves the page from `scripts/ui/`. three.js r180 (MIT) and the Archivo font (OFL) are included in `scripts/ui/vendor/` with their licences. No CDN, no build step.
 - **Local and read-only.**
   - It binds to `127.0.0.1` by default and refuses requests whose Host header isn't a loopback name (DNS-rebinding guard).
   - A strict CSP stops the page from loading anything that isn't on the server itself.
@@ -50,7 +65,9 @@ The launchers pass any extra arguments through. Logs go to `$TMPDIR/swarm-live.l
 
 | Path | What |
 |---|---|
-| `/` | UI. Pick a session with `?s=<project-dir>/<session-id>`; with none, it opens the newest session that has subagents. A hash such as `#graph-mentions` opens a tab or mode directly. |
+| `/` | Hive UI. Pick a session with `?s=<project-dir>/<session-id>`; with none, it opens the newest session that has subagents. |
+| `/classic` | Four-tab UI. Takes the same `?s=`; a hash such as `#graph-mentions` opens a tab or mode directly. |
+| `/ui/…` | The hive's own scripts, styles and fonts |
 | `/events?s=…` | SSE: `snap`, then `delta` (new posts plus current agents, plan and asks), `progress` while loading, and `tick` every 30 s. Statuses are re-pushed when they change with time. |
 | `/api/session?s=…` | Full JSON snapshot |
 | `/api/agent?s=…&id=…` | One agent's brief, report, files and tool counts |
@@ -65,7 +82,7 @@ Transcripts are read from `<projects>/<project-dir>/<session-id>.jsonl` (the coo
 |---|---|
 | Title | `custom-title.json` or a `custom-title` record, otherwise the first human message |
 | Live dot | The main transcript changed in the last 2 minutes |
-| Goal, "N of M tasks done" | Latest `mcp__ccd_turn__update_plan` or `TodoWrite` items. The "Request" line is the last human message before the first agent launch. |
+| Goal, "N of M tasks done" | Latest `mcp__ccd_turn__update_plan` or `TodoWrite` items, moved on by later `advance` / `done` / `start` calls and by `wrap_up`. The "Request" line is the last human message before the first agent launch. |
 | Needs you | The latest `mcp__ccd_turn__wrap_up` that has an `ask`, plus `AskUserQuestion` calls without a tool_result. They stay pending until the next user turn with `origin.kind: "human"`. Task notifications, hand-backs and the wrap_up's own tool_result don't count as answers. |
 | Agents | `meta.json` (description, agentType, model, effort, requestShape, toolUseId). The `Agent` tool_use input and its tool_result (`toolUseResult.agentId`, `resolvedModel`). From the agent's transcript: tool calls, `message.usage` (once per message id), Write/Edit paths plus shell redirect targets, last activity, and its own plan for the progress bar. |
 | Model / effort chips | Model ids are shown as a name and version (`claude-sonnet-5-5` → "Sonnet 5.5", `claude-3-5-haiku-20241022` → "Haiku 3.5"); unknown ids are shown verbatim and the raw id is in the tooltip. A requested alias such as `sonnet` gets the version observed in the transcript. Otherwise it is what the Agent call requested. When nothing was requested, the model observed in the transcript is shown marked "obs", and effort shows "default · <observed per-turn effort>". |

@@ -421,8 +421,10 @@ function renderSplitStrip(){
   var cdxCalls=total(list.filter(function(r){return r.ag==='Codex';}),function(r){return r.c;});
   var todayScope=total(baseAll.filter(function(r){return r.d===D.today;}),function(r){return r.usd;});
   var w7Scope=total(inDays(baseAll,days(7)),function(r){return r.usd;});
-  var tot=ccUsd+agyUsd+cdxUsd;
-  var totCalls=ccCalls+agyCalls+cdxCalls;
+  var ocRows=list.filter(function(r){return r.ag==='opencode';});
+  var ocUsd=total(ocRows,function(r){return r.usd;}),ocCalls=total(ocRows,function(r){return r.c;});
+  var tot=ccUsd+agyUsd+cdxUsd+ocUsd;
+  var totCalls=ccCalls+agyCalls+cdxCalls+ocCalls;
   if(tot<=0&&totCalls<=0){el.style.display='none';return;}
   el.style.display='flex';
   var ccPct=tot>0?(ccUsd/tot)*100:(totCalls>0?ccCalls/totCalls*100:0);
@@ -445,6 +447,11 @@ function renderSplitStrip(){
     var s3=h('span','split-item');var sw3=h('span','split-sw');sw3.style.background='#ffd166';
     s3.append(sw3,document.createTextNode('Codex '),h('strong','num',money(cdxUsd)),h('span','sub',' ('+cdxShare+' · '+cdxCalls.toLocaleString('en-US')+')'));
     lbls.append(s3);
+  }
+  if(ocCalls>0){
+    var s4=h('span','split-item');var sw4=h('span','split-sw');sw4.style.background='#ff8fa3';
+    s4.append(sw4,document.createTextNode('opencode '),h('strong','num',money(ocUsd)),h('span','sub',' ('+ocCalls.toLocaleString('en-US')+' calls)'));
+    lbls.append(s4);
   }
   var bw=h('div','split-bar-wrap'),tr=h('div','split-track');
   if(ccPct>0||ccCalls>0){var seg1=h('div','split-seg-cc');seg1.style.width=(ccPct>0?ccPct:2)+'%';seg1.style.minWidth='6px';tr.append(seg1);}
@@ -939,7 +946,7 @@ render();
   <div class="brand">${LOGO_SVG}<span>workspace brain</span></div>
   <label class="side-filter"><input id="proj-filter" type="search" placeholder="Filter projects..."></label>
   <nav id="projects"></nav>
-  <div class="side-foot"><div class="foot-text">Claude · AGY · Codex<br>${payload.today}</div><span class="foot-sep"></span>${THEME_BTN}</div>
+  <div class="side-foot"><div class="foot-text">Claude · AGY · Codex · opencode<br>${payload.today}</div><span class="foot-sep"></span>${THEME_BTN}</div>
 </aside>
 <main>
   <div class="top">
@@ -959,6 +966,7 @@ render();
           <button type="button" data-agent="Claude Code">Claude Code</button>
           <button type="button" data-agent="Antigravity">Antigravity</button>
           <button type="button" data-agent="Codex">Codex</button>
+          <button type="button" data-agent="opencode">opencode</button>
         </div>
         <div class="seg" role="group" aria-label="Period">
           <button type="button" data-period="1">1d</button>

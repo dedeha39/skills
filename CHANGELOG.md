@@ -2,6 +2,18 @@
 
 All notable changes to this repository. Versions follow [Semantic Versioning](https://semver.org/); skill versions live in each `SKILL.md` (`metadata.version`) and in `.claude-plugin/marketplace.json`.
 
+## [Unreleased]
+
+### Added
+- `swarm-view` 0.3.0: new main page, a 3D beehive (three.js, included in the skill, no CDN). Cells are agents, height is output tokens, fill is status, messages are bees; with replay, feed, members, agent detail, English and Turkish. The four-tab view moved to `/classic`.
+- `usage-report` 0.3.0: two new live pages. `/` is a 3D summary (a tower per day, each cube a fixed amount of money, colour = model). `/detail` has everything the classic dashboard has around a 3D honeycomb of projects or days: comparison with the previous period, stream chart by project, model or agent, hours, tables with CSV, project notes, Ctrl+K search, a picture to share, light and dark. English and Turkish. The classic dashboard moved from `/` to `/classic`; `/usage` and `/brain` are unchanged.
+- `usage-report`: opencode, Antigravity CLI/IDE and local Ollama usage.
+- `usage-report`: optional remaining 5-hour and weekly limits. Off by default; when the user turns it on, the local Claude Code and Codex logins are sent to `api.anthropic.com` and `chatgpt.com` only.
+- `usage-report`: prices for Claude Opus 5.6, Claude Sonnet 5.6 and Gemini Helium.
+
+### Fixed
+- `swarm-view`: the plan progress follows `update_plan` calls that only move steps (`advance`, `done`, `start`) and the final `wrap_up`. It used to stay at the first step.
+
 ## [0.2.0] - unreleased
 
 ### Added

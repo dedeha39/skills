@@ -7,7 +7,7 @@
 - [skills/project-brain/SKILL.md](skills/project-brain/SKILL.md): on-disk repo memory (AGENTS.md, GLOSSARY.md, journals, ADRs, bug logs, STATUS with assumptions, owner preferences, privacy pre-commit hook); board generator in `scripts/project-brain-board.js`, templates in `assets/templates/`
 - [skills/session-close/SKILL.md](skills/session-close/SKILL.md): end-of-session checklist (journal, ADRs, bugs, STATUS, privacy check)
 - [skills/usage-report/SKILL.md](skills/usage-report/SKILL.md): token usage and API-equivalent cost per agent, day, project, model and subagent; static report or live server on 127.0.0.1:3847 with `/?mini=1` strip; `scripts/prices.json` with sources; unknown models shown as unpriced
-- [skills/swarm-view/SKILL.md](skills/swarm-view/SKILL.md): live read-only viewer of a Claude Code coordinator and its subagents on 127.0.0.1:3848 (Overview, Board, Members, Graph)
+- [skills/swarm-view/SKILL.md](skills/swarm-view/SKILL.md): live read-only viewer of a Claude Code coordinator and its subagents on 127.0.0.1:3848 (3D beehive with replay, feed, members; four-tab view at /classic)
 
 ## Docs
 

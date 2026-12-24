@@ -7,14 +7,16 @@
 // Binds 127.0.0.1 by default and rejects foreign Host headers (DNS-rebinding guard).
 // Usage: node usage-live.mjs [--port 3847] [--host 127.0.0.1] [--open] [--repos a,b] [--demo] [--help]
 import { createServer } from 'node:http';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UsageCollector, buildSnapshot } from './lib/collector.mjs';
-import { HELP, isAllowedHost, legacyDir, parseOptions } from './lib/config.mjs';
+import { HELP, dataDir, isAllowedHost, legacyDir, parseOptions } from './lib/config.mjs';
 import { diffPayload } from './lib/delta.mjs';
+import { Limits } from './lib/limits.mjs';
+import { OllamaCollector } from './lib/ollama.mjs';
 import { getPricing, miniSummary, openExternal, renderDashboardHtml, renderMiniHtml, writeSummaryFiles } from './usage-report.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -65,6 +67,30 @@ if (opts.demo) {
 
 const pricing = getPricing();
 const collector = new UsageCollector({ roots, pricing });
+const stateDir = existsSync(legacyDir()) ? legacyDir() : dataDir();
+const ollama = opts.demo ? null : new OllamaCollector({ historyFile: join(stateDir, 'ollama-history.jsonl') });
+const limits = opts.demo ? null : new Limits(join(stateDir, 'limits.flag'));
+const allRows = () => (ollama ? [...collector.rows(), ...ollama.rows()] : collector.rows());
+
+/** [day, hour, agent, project, tokens, usd, calls] buckets: the hour-by-hour landscape. */
+let grid = { v: -1, rows: [] };
+function hourGrid() {
+  if (grid.v === version) return grid;
+  const g = new Map();
+  for (const r of allRows()) {
+    const k = `${r.day}|${r.hour}|${r.agent}|${r.project}`;
+    let a = g.get(k);
+    if (!a) g.set(k, (a = [r.day, Number(r.hour), r.agent, r.project, 0, 0, 0]));
+    a[4] += r.input + r.output + r.cacheRead + r.cacheWrite;
+    a[5] += r.cost;
+    a[6]++;
+  }
+  grid = { v: version, rows: [...g.values()] };
+  return grid;
+}
+
+const UI = join(HERE, 'ui');
+const ASSETS = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', woff2: 'font/woff2' };
 
 // ------------------------------------------------------------------ state
 let ready = false;
@@ -185,13 +211,15 @@ let lastBrainCheck = 0;
 let lastDay = '';
 
 async function tick() {
-  const changed = await collector.refresh();
+  const logs = await collector.refresh();
+  const local = ollama ? await ollama.refresh() : false;
+  const changed = logs || local;
   const day = new Date().toDateString();
   const dayRolled = lastDay !== '' && day !== lastDay;
   lastDay = day;
   if (changed || dayRolled || !ready) {
     const prev = snapshot.payload;
-    snapshot = buildSnapshot(collector.rows(), { projectDirs: collector.projectDirs, pricing });
+    snapshot = buildSnapshot(allRows(), { projectDirs: collector.projectDirs, pricing });
     const base = version;
     version++;
     if (ready) {
@@ -266,6 +294,17 @@ const server = createServer((req, res) => {
     res.end(`Forbidden: unexpected Host header (DNS-rebinding protection). Use http://127.0.0.1:${opts.port}/ or pass --allow-host.`);
     return;
   }
+  if (req.method === 'POST' && req.url === '/api/limits' && limits) {
+    // the custom header forces a CORS preflight, so another site cannot flip the switch
+    if (req.headers['x-usage-report'] !== '1') {
+      res.writeHead(403);
+      res.end();
+      return;
+    }
+    limits.set(!limits.on);
+    limits.get().then((d) => sendJson(res, d));
+    return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     res.end();
@@ -303,6 +342,23 @@ const server = createServer((req, res) => {
     });
   }
   if (pathname === '/api/data') return sendJson(res, { v: version, summary: snapshot.summary, stats: snapshot.stats, payload: snapshot.payload });
+  if (pathname === '/api/grid') return sendJson(res, hourGrid());
+  if (pathname === '/api/local') {
+    if (!ollama) return sendJson(res, { live: { up: false, models: [] }, models: [], days: {}, calls: 0 });
+    ollama.pollLive().then(() => sendJson(res, ollama.summary()));
+    return;
+  }
+  if (pathname === '/api/limits') {
+    if (!limits) return sendJson(res, { on: false, providers: [] });
+    limits.get().then((d) => sendJson(res, d));
+    return;
+  }
+  const asset = /^\/ui\/((?:vendor\/)?[a-z0-9.-]+\.(js|css|woff2))$/.exec(pathname);
+  if (asset && existsSync(join(UI, asset[1]))) {
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': ASSETS[asset[2]], 'Cache-Control': 'no-cache' });
+    res.end(readFileSync(join(UI, asset[1])));
+    return;
+  }
   if (pathname === '/api/mini') return sendJson(res, miniSummary(snapshot.payload));
   if (pathname === '/api/brain') {
     const lite = url.searchParams.get('lite') === '1';
@@ -318,7 +374,12 @@ const server = createServer((req, res) => {
     res.end(miniHtml);
     return;
   }
-  if (pathname !== '/' && pathname !== '/usage' && pathname !== '/brain') {
+  if (pathname === '/' || pathname === '/detail') {
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(readFileSync(join(UI, pathname === '/' ? 'index.html' : 'detail.html')));
+    return;
+  }
+  if (pathname !== '/classic' && pathname !== '/usage' && pathname !== '/brain') {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not found');
     return;

@@ -9,6 +9,8 @@
 | `prices.json` | Price table with `lastVerified` and a source URL per model |
 | `lib/collector.mjs` | Incremental log reader and aggregation |
 | `lib/pricing.mjs`, `lib/config.mjs`, `lib/delta.mjs`, `lib/demo.mjs` | Prices, flags/config/Host guard, SSE diffs, synthetic data |
+| `lib/ollama.mjs`, `lib/agy-models.mjs`, `lib/limits.mjs` | Local Ollama logs, Antigravity model names, optional subscription limits |
+| `ui/` | The summary and detail pages, with three.js r180 (MIT) and the Archivo font (OFL) in `ui/vendor/` |
 | `usage-live.cmd` / `.ps1` / `.sh`, `usage-report.cmd` / `.sh` | Launchers |
 | `windows/` | Optional Windows logon autostart + watchdog |
 
@@ -19,6 +21,8 @@
 | Claude Code | `~/.claude/projects/**/*.jsonl` | `--projects-dir` / `projectsDir` |
 | OpenAI Codex CLI | `~/.codex/sessions/**/*.jsonl` | `--codex-dir` / `codexDir` |
 | Google Antigravity | `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` | `--antigravity-dir` / `antigravityDir` |
+| opencode | `~/.local/share/opencode/opencode.db` (needs a Node version with `node:sqlite`) | `opencodeDb` in `config.json` |
+| Ollama | `server*.log` in Ollama's log folder; parsed calls are kept in `ollama-history.jsonl` because Ollama rotates its logs | |
 
 Claude Code records are deduplicated by `message.id:requestId` (streamed chunks of one reply become one call, keeping the largest output count). Cache writes are split into 5-minute and 1-hour buckets. Records that are not priced assistant turns, malformed lines and unknown record types are skipped, never fatal.
 
@@ -33,9 +37,14 @@ node skills/usage-report/scripts/usage-live.mjs --demo --port 3858   # synthetic
 
 | Path | Payload |
 |---|---|
-| `/`, `/usage`, `/brain` | Static page (~78 KB); data is fetched separately |
+| `/` | 3D summary: a tower per day |
+| `/detail`, `/detail?view=notes` | Full dashboard around a 3D honeycomb; project notes |
+| `/classic`, `/usage`, `/brain` | Classic dashboard: overview, telemetry, docs (~78 KB); data is fetched separately |
 | `/?mini=1` | Stand-alone 1-line strip (~2.6 KB) + `/api/mini` (~0.2 KB) |
 | `/api/data` | Aggregated rows and summary |
+| `/api/grid` | Day x hour buckets |
+| `/api/local` | Ollama models, live state and history |
+| `/api/limits` | Remaining subscription limits; off until switched on in the page |
 | `/api/brain?lite=1` | Project Brain index without document bodies; the full `/api/brain` is fetched only when the Brain view opens |
 | `/events` | SSE: `delta` (only changed rows), `brain` (docs changed), `full`; `/events?mini=1` sends `mini` |
 | `/api/health` | `{ ok, ready, pid, port, files, pricesLastVerified }` |

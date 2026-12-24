@@ -55,6 +55,9 @@ test('usage-live --demo serves small static pages, data API, lite brain and bloc
     const data = JSON.parse((await get(port, '/api/data')).body);
     assert.ok(data.payload.rows.length > 0);
     assert.ok(data.payload.unpriced.includes('demo-experimental-model'));
+    for (const p of ['/detail', '/classic', '/usage', '/brain', '/ui/app.js', '/ui/detail.js', '/ui/comb.js', '/ui/blocks.js', '/ui/models.js']) assert.equal((await get(port, p)).status, 200, p);
+    assert.equal((await get(port, '/ui/%2e%2e/usage-live.mjs')).status, 404);
+    assert.equal(JSON.parse((await get(port, '/api/limits')).body).on, false);
     const mini = await get(port, '/?mini=1');
     assert.ok(mini.body.length < 8 * 1024);
     const miniApi = JSON.parse((await get(port, '/api/mini')).body);
@@ -75,7 +78,7 @@ test('swarm-view --demo starts and answers /api/health', async () => {
     assert.equal(h.ok, true);
     assert.equal((await get(port, '/api/health', `evil.example:${port}`)).status, 403);
     // page scripts parse; model ids are shown as "Family X.Y"
-    const page = await get(port, '/');
+    const page = await get(port, '/classic');
     assert.equal(page.status, 200);
     const scripts = [...page.body.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     assert.ok(scripts.length >= 2);
@@ -87,6 +90,10 @@ test('swarm-view --demo starts and answers /api/health', async () => {
     assert.equal(ctx.prettyModel('claude-3-5-haiku-20241022'), 'Haiku 3.5');
     assert.equal(ctx.prettyModel('sonnet'), 'Sonnet');
     assert.equal(ctx.prettyModel('some-other-model'), 'some-other-model');
+    // hive UI: page, its local modules, and nothing outside ui/
+    assert.match((await get(port, '/')).body, /src="\/ui\/app\.js"/);
+    for (const f of ['app.js', 'hive.js', 'app.css', 'vendor/three.module.min.js', 'vendor/three.core.min.js']) assert.equal((await get(port, '/ui/' + f)).status, 200, f);
+    for (const f of ['../swarm-live.mjs', '%2e%2e/swarm-live.mjs', 'package.json', 'nope.js']) assert.equal((await get(port, '/ui/' + f)).status, 404, f);
     // synthetic demo session: one pending ask and every status represented
     const snap = JSON.parse((await get(port, '/api/session')).body);
     assert.equal(snap.asks.length, 1);

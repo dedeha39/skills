@@ -1,10 +1,10 @@
 ---
 name: swarm-view
-description: Use when the user says "show my subagents", "what are my agents doing", "swarm view", "agent board", "open the swarm", "who is doing what", "show the coordinator and its agents", or asks to visualize, monitor or replay a Claude Code multi-agent session (a coordinator conversation with background subagents). Starts a local, zero-dependency, read-only live web viewer on http://127.0.0.1:3848 with four tabs. Overview has the goal, tasks done, "needs you" asks and one thread card per agent. Board is a chronological feed of briefs, messages and hand-back reports. Members is a sortable table with model, effort, tools, files and tokens. Graph is a honeycomb with replay and message arrows. It reads ~/.claude/projects transcripts and never writes to them; it makes no network calls beyond localhost. Works on Windows, macOS and Linux with Node 18+.
+description: Use when the user says "show my subagents", "what are my agents doing", "swarm view", "agent board", "open the swarm", "who is doing what", "show the coordinator and its agents", or asks to visualize, monitor or replay a Claude Code multi-agent session (a coordinator conversation with background subagents). Starts a local, zero-dependency, read-only live web viewer on http://127.0.0.1:3848 drawn as a 3D beehive: the coordinator is the middle cell, each subagent a cell around it (height = output tokens, fill = status), messages are bees, and a time bar replays the session. Feed is a searchable list of briefs, messages and reports; Members is a sortable table with model, effort, tools, files and tokens. The older four-tab view is at /classic. It reads ~/.claude/projects transcripts and never writes to them; it makes no network calls beyond localhost. Works on Windows, macOS and Linux with Node 18+.
 license: MIT
 compatibility: Node.js 18 or newer. Shows Claude Code sessions (~/.claude/projects) only; it can be started from Codex or Antigravity too, but their own sessions are not read yet. No network access needed.
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
   author: dedeha39
 ---
 
@@ -40,6 +40,8 @@ Requires Node.js 18 or newer (`node --version`). There is nothing to install.
 | `--help` | | | Usage |
 
 ## What the user sees
+
+The main page (`/`) is a 3D hive: the coordinator is the dark cell in the middle, each subagent is a cell around it (height = output tokens, fill = status: orange running, cream done, low waiting, red failed) and messages are bees. Scroll to zoom, drag to turn, click a cell for its brief, report and files; Feed and Members are the text views; the bottom bar replays the session. The older view described below is at `/classic`. If the browser has no WebGL, Feed and Members still work.
 
 - **Overview**
   - Goal: the coordinator's current plan item, plus the request that started the swarm.
