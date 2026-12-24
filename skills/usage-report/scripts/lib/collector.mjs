@@ -6,12 +6,14 @@
 import { existsSync, promises as fsp, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, parse as parsePath, resolve } from 'node:path';
+import { readAgyModels } from './agy-models.mjs';
 
 export function defaultRoots(home = homedir()) {
   return {
     claude: join(home, '.claude', 'projects'),
     antigravity: join(home, '.gemini', 'antigravity', 'brain'),
     codex: join(home, '.codex', 'sessions'),
+    opencode: join(home, '.local', 'share', 'opencode', 'opencode.db'),
   };
 }
 
@@ -386,6 +388,37 @@ function listAgyTranscripts(root) {
   return out;
 }
 
+/** ~/.gemini/antigravity/brain also covers the CLI and IDE folders next to it. */
+function agyRoots(root) {
+  const app = resolve(root, '..');
+  if (basename(root) !== 'brain' || basename(app) !== 'antigravity') return [root];
+  return [root, join(app, '..', 'antigravity-cli', 'brain'), join(app, '..', 'antigravity-ide', 'brain')];
+}
+
+/** Assistant messages with token counts from opencode's SQLite store (needs node:sqlite). */
+function readOpencode(file) {
+  const sqlite = process.getBuiltinModule?.('node:sqlite');
+  if (!sqlite) return [];
+  const db = new sqlite.DatabaseSync(file, { readOnly: true });
+  try {
+    return db
+      .prepare(
+        `select m.id as id, m.time_created as ms, s.directory as dir, s.parent_id as parent,
+                json_extract(m.data, '$.model.id') as model,
+                json_extract(m.data, '$.tokens.input') as input,
+                json_extract(m.data, '$.tokens.output') as output,
+                json_extract(m.data, '$.tokens.reasoning') as reasoning,
+                json_extract(m.data, '$.tokens.cache.read') as cacheRead,
+                json_extract(m.data, '$.tokens.cache.write') as cacheWrite
+           from session_message m left join session_v2 s on s.id = m.session_id
+          where m.type = 'assistant'`
+      )
+      .all();
+  } finally {
+    db.close();
+  }
+}
+
 export class UsageCollector {
   /**
    * @param {object} opts
@@ -415,9 +448,10 @@ export class UsageCollector {
 
   discover() {
     const found = new Map();
-    const { claude, antigravity, codex } = this.roots;
+    const { claude, antigravity, codex, opencode } = this.roots;
+    if (opencode && existsSync(opencode)) found.set(opencode, 'opencode');
     if (claude && existsSync(claude)) for (const f of walkJsonl(claude)) found.set(f, 'claude');
-    if (antigravity && existsSync(antigravity)) for (const f of listAgyTranscripts(antigravity)) found.set(f, 'antigravity');
+    if (antigravity) for (const r of agyRoots(antigravity)) for (const f of listAgyTranscripts(r)) found.set(f, 'antigravity');
     if (codex && existsSync(codex)) for (const f of walkJsonl(codex)) found.set(f, 'codex');
     return found;
   }
@@ -540,6 +574,10 @@ export class UsageCollector {
       if (ctx.tracker) ctx.tracker.scan(line);
       const rec = parseAntigravityRecord(o);
       if (!rec) return;
+      if (rec.model === 'antigravity-unknown') {
+        ctx.models ??= readAgyModels(join(resolve(st.path, '..', '..', '..', '..', '..'), 'conversations', `${ctx.convId}.db`));
+        rec.model = ctx.models.get(`${rec.input}|${rec.output}`) || rec.model;
+      }
       const dt = new Date(rec.ms);
       const key = rec.step != null ? `agy|${ctx.convId}|${rec.step}` : `agy|anon|${st.path}|${ctx.anon++}`;
       this.putCall(
@@ -592,7 +630,52 @@ export class UsageCollector {
     }
   }
 
+  processOpencode(file, s) {
+    let wal = null;
+    try {
+      wal = statSync(`${file}-wal`);
+    } catch {
+      /* no write-ahead log */
+    }
+    const sig = `${s.size}:${s.mtimeMs}:${wal?.size}:${wal?.mtimeMs}`;
+    if (this.files.get(file)?.sig === sig) return false;
+    let records;
+    try {
+      records = readOpencode(file);
+    } catch {
+      return false; // busy or unknown schema; retried on the next refresh
+    }
+    this.dropFile(file);
+    this.files.set(file, { path: file, kind: 'opencode', sig, keys: new Set() });
+    const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+    for (const r of records) {
+      const input = num(r.input);
+      const output = num(r.output) + num(r.reasoning);
+      const cacheRead = num(r.cacheRead);
+      const cache5m = num(r.cacheWrite);
+      if (!input && !output && !cacheRead && !cache5m) continue;
+      const dt = new Date(r.ms);
+      const project = r.dir ? basename(r.dir) : 'opencode';
+      if (r.dir && !this.projectDirs.has(project) && existsSync(r.dir)) this.projectDirs.set(project, r.dir);
+      this.putCall(file, `oc|${r.id}`, {
+        agent: 'opencode',
+        day: localDay(dt),
+        hour: localHour(dt),
+        project,
+        model: r.model || 'opencode-unknown',
+        input,
+        output,
+        cacheRead,
+        cache5m,
+        cache1h: 0,
+        sidechain: !!r.parent,
+      });
+    }
+    return true;
+  }
+
   async processFile(file, kind, s) {
+    if (kind === 'opencode') return this.processOpencode(file, s);
     let st = this.files.get(file);
     if (st && s.size === st.size && s.mtimeMs === st.mtimeMs) return false; // unchanged
     let head = '';
@@ -735,6 +818,7 @@ export function buildSnapshot(rows, { projectDirs = new Map(), pricing = null, n
   const ccRows = byAgent('Claude Code');
   const agyRows = byAgent('Antigravity');
   const codexRows = byAgent('Codex');
+  const opencodeRows = byAgent('opencode');
   const block = (list) => ({
     total: sumCost(list),
     last7: sumCost(list.filter((r) => r.day >= since7)),
@@ -755,6 +839,7 @@ export function buildSnapshot(rows, { projectDirs = new Map(), pricing = null, n
     last7Agents: sumCost(ccRows.filter((r) => r.day >= since7 && r.sidechain)),
     antigravity: block(agyRows),
     codex: block(codexRows),
+    opencode: block(opencodeRows),
     combined: block(rows),
     unpriced: Object.fromEntries(unpricedMap),
     pricesLastVerified: pricing?.lastVerified || null,

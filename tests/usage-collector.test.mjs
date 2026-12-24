@@ -148,7 +148,7 @@ test('price lookup: exact ids, dated snapshots, provider prefixes, effort suffix
 });
 
 test('unknown or newer models are unpriced, never mis-priced by a shorter prefix', () => {
-  assert.equal(pricing.lookup('claude-opus-5-6'), null, 'must not fall back to claude-opus-5');
+  assert.equal(pricing.lookup('claude-opus-5-9'), null, 'must not fall back to claude-opus-5');
   assert.equal(pricing.lookup('claude-sonnet-6'), null);
   assert.equal(pricing.lookup('gpt-5.5-cyber-preview'), null);
   assert.equal(pricing.lookup('gemini-flash-worker-agy'), null);

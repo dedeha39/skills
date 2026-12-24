@@ -92,6 +92,7 @@ export function parseOptions(argv, { env = process.env, scriptDir = null } = {})
       claude: resolve(cli.projectsDir || cfg.projectsDir || roots.claude),
       codex: resolve(cli.codexDir || cfg.codexDir || roots.codex),
       antigravity: resolve(cli.antigravityDir || cfg.antigravityDir || roots.antigravity),
+      opencode: resolve(cfg.opencodeDb || roots.opencode),
     },
     repos: (repos || [])
       .filter((r) => typeof r === 'string' && r.trim())

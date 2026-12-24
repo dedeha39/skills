@@ -22,6 +22,7 @@
     "claude-fable-5-2": { "input": 8, "output": 40, "cacheWrite5m": 10, "cacheWrite1h": 16, "cacheRead": 0.2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
     "claude-fable-5-1": { "input": 10, "output": 50, "cacheWrite5m": 12.5, "cacheWrite1h": 20, "cacheRead": 0.25, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
     "claude-fable-5": { "input": 10, "output": 50, "cacheWrite5m": 12.5, "cacheWrite1h": 20, "cacheRead": 1, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-opus-5-6": { "input": 4, "output": 20, "cacheWrite5m": 5, "cacheWrite1h": 8, "cacheRead": 0.2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-24" },
     "claude-opus-5-5": { "input": 4, "output": 20, "cacheWrite5m": 5, "cacheWrite1h": 8, "cacheRead": 0.2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
     "claude-opus-5": { "input": 5, "output": 25, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "cacheRead": 0.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
     "claude-opus-4-8": { "input": 5, "output": 25, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "cacheRead": 0.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
@@ -30,6 +31,7 @@
     "claude-opus-4-5": { "input": 5, "output": 25, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "cacheRead": 0.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
     "claude-opus-4-1": { "input": 15, "output": 75, "cacheWrite5m": 18.75, "cacheWrite1h": 30, "cacheRead": 1.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
     "claude-opus-4": { "input": 15, "output": 75, "cacheWrite5m": 18.75, "cacheWrite1h": 30, "cacheRead": 1.5, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
+    "claude-sonnet-5-6": { "input": 2, "output": 10, "cacheWrite5m": 2.5, "cacheWrite1h": 4, "cacheRead": 0.1, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-24" },
     "claude-sonnet-5-5": { "input": 2, "output": 10, "cacheWrite5m": 2.5, "cacheWrite1h": 4, "cacheRead": 0.1, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
     "claude-sonnet-5": { "input": 2, "output": 10, "cacheWrite5m": 2.5, "cacheWrite1h": 4, "cacheRead": 0.2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
     "claude-sonnet-4-6": { "input": 3, "output": 15, "cacheWrite5m": 3.75, "cacheWrite1h": 6, "cacheRead": 0.3, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "lastVerified": "2026-12-12" },
@@ -46,6 +48,7 @@
     "gemini-4-neon": { "input": 3, "output": 15, "cacheRead": 0.15, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
     "gemini-4-hydrogen": { "input": 1.5, "output": 7.5, "cacheRead": 0.075, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
     "gemini-4-argon": { "input": 4, "output": 20, "cacheRead": 0.2, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+    "gemini-helium": { "input": 1.5, "output": 7.5, "cacheRead": 0.075, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-24" },
     "gemini-3.8-flash": { "input": 0.75, "output": 3.75, "cacheRead": 0.075, "note": "2026 rate; the source lists higher rates from 2027-01-01", "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
     "gemini-3.6-flash": { "input": 0.75, "output": 3.75, "cacheRead": 0.075, "note": "2026 rate; the source lists higher rates from 2027-01-01", "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
     "gemini-3.5-flash-lite": { "input": 0.3, "output": 2.5, "cacheRead": 0.03, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
@@ -57,6 +60,7 @@
     },
     "gemini-3-flash-preview": { "input": 0.5, "output": 3, "cacheRead": 0.05, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
     "gemini-2.5-flash-lite": { "input": 0.1, "output": 0.4, "cacheRead": 0.01, "source": "https://aistudio.google.com/docs/pricing", "lastVerified": "2026-12-12" },
+
 
     "gpt-5.6-sol": { "input": 5, "output": 30, "cacheRead": 0.5, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },
     "gpt-5.6-terra": { "input": 2, "output": 12, "cacheRead": 0.2, "source": "https://developers.openai.com/api/docs/pricing", "lastVerified": "2026-12-12" },

@@ -55,6 +55,9 @@ test('usage-live --demo serves small static pages, data API, lite brain and bloc
     const data = JSON.parse((await get(port, '/api/data')).body);
     assert.ok(data.payload.rows.length > 0);
     assert.ok(data.payload.unpriced.includes('demo-experimental-model'));
+    for (const p of ['/detail', '/classic', '/usage', '/brain', '/ui/app.js', '/ui/detail.js', '/ui/comb.js', '/ui/blocks.js', '/ui/models.js']) assert.equal((await get(port, p)).status, 200, p);
+    assert.equal((await get(port, '/ui/%2e%2e/usage-live.mjs')).status, 404);
+    assert.equal(JSON.parse((await get(port, '/api/limits')).body).on, false);
     const mini = await get(port, '/?mini=1');
     assert.ok(mini.body.length < 8 * 1024);
     const miniApi = JSON.parse((await get(port, '/api/mini')).body);

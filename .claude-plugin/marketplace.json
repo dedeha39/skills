@@ -27,8 +27,8 @@
     },
     {
       "name": "usage-report",
-      "description": "Local Claude Code, Codex CLI and Antigravity token usage and API-equivalent cost dashboard (static HTML or live server with a 1-line mini strip).",
-      "version": "0.2.0",
+      "description": "Local Claude Code, Codex CLI, Antigravity, opencode and Ollama token usage and API-equivalent cost dashboard (static HTML or live server with a 1-line mini strip).",
+      "version": "0.3.0",
       "source": "./",
       "strict": false,
       "skills": ["./skills/usage-report"]

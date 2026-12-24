@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kullanım detayı</title>
+<link rel="stylesheet" href="/ui/detail.css">
+</head>
+<body>
+<aside id="rail">
+  <nav id="views"></nav>
+  <input type="search" id="pq">
+  <div id="projects"></div>
+  <div class="under"><button type="button" id="theme"></button><button type="button" id="lang"></button><a href="/?mini=1" id="mini"></a><a href="/classic" id="old"></a></div>
+</aside>
+<main>
+  <div class="bar" id="bar">
+    <button type="button" class="btn only-small" id="menu"></button>
+    <div class="seg" id="period" role="group"></div>
+    <div class="seg" id="agent" role="group"></div>
+    <span class="grow"></span>
+    <button type="button" class="btn" id="jump"></button>
+    <button type="button" class="btn" id="share"></button>
+  </div>
+  <section id="use">
+    <div id="stage">
+      <canvas id="comb"></canvas>
+      <div id="labels" aria-hidden="true"></div>
+      <header class="title"><h1 id="name">…</h1><p id="about"></p></header>
+      <div class="seg" id="cells" role="group"></div>
+      <div class="kpis" id="kpis"></div>
+      <p id="hint"></p>
+    </div>
+    <section class="block">
+      <div class="head"><h2 id="chart-title"></h2><div class="seg" id="split" role="group"></div></div>
+      <div class="chart" id="chart"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+    <div class="pair">
+      <section class="block"><h2 id="weeks-title"></h2><div id="weeks"></div></section>
+      <section class="block"><h2 id="hours-title"></h2><div id="hours"></div></section>
+    </div>
+    <section class="block">
+      <div class="head"><div class="seg" id="tab" role="group"></div><span class="grow"></span><input type="search" id="q"><button type="button" class="btn" id="csv"></button></div>
+      <div class="scroll" id="table"></div>
+      <p class="foot" id="foot"></p>
+    </section>
+    <section class="block" id="repos-block"><h2 id="repos-title"></h2><div id="repos"></div></section>
+  </section>
+  <section id="notes" hidden>
+    <header class="title"><h1 id="nname"></h1></header>
+    <div class="head"><div class="seg" id="ntab" role="group"></div><span class="grow"></span><input type="search" id="nq"></div>
+    <div class="reader"><div id="nlist"></div><article id="doc"></article></div>
+  </section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<dialog id="palette"><input type="search" id="pal-q"><div id="pal"></div></dialog>
+<script type="module" src="/ui/detail.js"></script>
+</body>
+</html>

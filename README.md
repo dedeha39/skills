@@ -39,8 +39,14 @@ Plugins: `project-brain`, `session-close`, `usage-report`, `swarm-view`.
 |---|---|---|---|
 | [`project-brain`](skills/project-brain/SKILL.md) | Repo memory that survives lost chats and model switches: AGENTS.md, daily journals, numbered ADRs, bug logs, STATUS with open assumptions, privacy pre-commit hook | "set up project memory", "where were we?" | any agent; Node 18+ for the hook and board |
 | [`session-close`](skills/session-close/SKILL.md) | A closing checklist that writes the journal, ADRs, bug notes and STATUS before you leave | "wrap up the session" | any agent, git |
-| [`usage-report`](skills/usage-report/SKILL.md) | Token usage and API-equivalent cost for Claude Code, Codex CLI and Antigravity, per day, project, model and subagent; static report or live dashboard with a 1-line mini strip | "how much did I use Claude this week?" | Node 18+ |
+| [`usage-report`](skills/usage-report/SKILL.md) | Token usage and API-equivalent cost for Claude Code, Codex CLI, Antigravity, opencode and local Ollama models, per day, project, model and subagent; static report or live dashboard with a 1-line mini strip | "how much did I use Claude this week?" | Node 18+ |
 | [`swarm-view`](skills/swarm-view/SKILL.md) | Live read-only 3D beehive of a Claude Code coordinator and its subagents, with feed, members and replay | "show my subagents" | Node 18+ |
+
+| Summary (`/`) | Detail (`/detail`) |
+|---|---|
+| ![Summary: a 3D tower of cubes per day](docs/images/usage-summary.jpg) | ![Detail: a 3D honeycomb of projects](docs/images/usage-detail.jpg) |
+
+The classic dashboard (picture at the top) is at `/classic`:
 
 | Telemetry | Mini strip | Project Brain docs |
 |---|---|---|
@@ -53,6 +59,12 @@ Plugins: `project-brain`, `session-close`, `usage-report`, `swarm-view`.
 | Agent detail | Feed | Members |
 |---|---|---|
 | ![swarm-view agent detail](skills/swarm-view/docs/screenshots/hive-agent.jpg) | ![swarm-view feed](skills/swarm-view/docs/screenshots/hive-feed.jpg) | ![swarm-view members](skills/swarm-view/docs/screenshots/hive-members.jpg) |
+
+The classic four-tab view is at `/classic`:
+
+| Overview | Board | Graph |
+|---|---|---|
+| ![Classic overview](skills/swarm-view/docs/screenshots/overview.png) | ![Classic board](skills/swarm-view/docs/screenshots/board.png) | ![Classic graph](skills/swarm-view/docs/screenshots/graph.png) |
 
 <sub>From `swarm-view --demo`: a fictional session with six agents. Models are shown by name and version, e.g. "Sonnet 5.5".</sub>
 
@@ -72,7 +84,7 @@ Every skill is a plain `SKILL.md` plus Node scripts, so any agent that loads ski
 
 ## Privacy
 
-Everything runs on your machine. The dashboards bind `127.0.0.1`, reject foreign `Host` headers (DNS-rebinding guard), load nothing from CDNs and make no network requests. `usage-report` reads only token counts, model ids, timestamps and folder names from local logs, never prompt or reply text. `swarm-view` reads transcripts locally and never writes to them. Screenshots in this repo come from synthetic `--demo` data.
+Everything runs on your machine. The dashboards bind `127.0.0.1`, reject foreign `Host` headers (DNS-rebinding guard), load nothing from CDNs and make no network requests, with one exception you have to turn on yourself: "Show remaining limits" in `usage-report` sends your local Claude Code and Codex logins to `api.anthropic.com` and `chatgpt.com` to read your limits. `usage-report` reads only token counts, model ids, timestamps and folder names from local logs, never prompt or reply text. `swarm-view` reads transcripts locally and never writes to them. Screenshots in this repo come from synthetic `--demo` data.
 
 ## More
 
