@@ -232,7 +232,7 @@ function kpis(rows) {
       save();
       render();
     }, el('span', '', t[k]), el('b', 'num', show[k](now)), spark((x) => sum(x, val[k])), el('small', '', [change(now, sum(prev, val[k])), k === 'cost' && np ? t.unp(int(np)) : ''].filter(Boolean).join(', ')));
-    b.title = t.vs;
+    b.lastChild.title = t.vs;
     b.setAttribute('aria-pressed', String(S.measure === k));
     return b;
   }), el('div', 'kpi', el('span', '', t.cache), el('b', 'num', rows.length ? pct(share(rows)) : '–'), spark(share), el('small', '', !S.day && S.period && prev.length && rows.length ? (S.period === 1 ? t.wasDay : t.was)(pct(share(prev))) : '')));
