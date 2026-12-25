@@ -52,7 +52,7 @@ h1{font-size:clamp(32px,3.7vw,60px);font-weight:830;font-stretch:108%;line-heigh
 .post button.who{background:none;border:0;padding:0;font-weight:650;font-size:15px;text-align:start}.post button.who:hover{text-decoration:underline}
 .post time{margin-inline-start:auto;opacity:.85}
 .post .txt.cut{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
-.btn{background:none;border:1px solid #14100899;border-radius:10px;min-height:44px;padding:0 16px}.btn:hover{background:#14100814}
+.btn{background:none;border:1px solid #14100899;border-radius:10px;min-height:44px;padding:0 16px}.btn:hover{background:#14100814}.meta+.btn{margin-top:16px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px;margin-top:14px}
 th button{background:none;border:0;font-weight:600;padding:8px 0;white-space:nowrap;min-height:40px}th{text-align:start;padding-inline-end:14px}
 td{border-top:1px solid #1410081f;padding:9px 14px 9px 0;font-variant-numeric:tabular-nums;white-space:nowrap}td:first-child{white-space:normal;min-width:190px}

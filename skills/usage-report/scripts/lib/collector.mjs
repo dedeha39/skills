@@ -33,9 +33,13 @@ export function claudeProjectName(file, root) {
     folder.match(/^-Users-[^-]+-(.+)$/) ||
     folder.match(/^-home-[^-]+-(.+)$/);
   let p = m ? m[1] : folder;
-  p = p.replace(/--claude-worktrees-.*$/, ' (worktree)');
+  // a worktree is the same project in another folder
+  p = p.replace(/--claude-worktrees-.*$/, '');
   return p || 'unknown';
 }
+
+/** The checkout a Claude Code worktree belongs to; any other folder is returned as it is. */
+export const mainCheckout = (dir) => dir.replace(/[\\/]\.claude[\\/]worktrees[\\/].*$/, '');
 
 export function inferAgyProject(convId, text, existsFn = existsSync) {
   if (text) {
@@ -206,10 +210,10 @@ export function createCodexStream({ fileKey = 'codex', existsFn = existsSync, re
       const p = o.payload && typeof o.payload === 'object' ? o.payload : o;
       const cwd = p.cwd || o.cwd;
       if (typeof cwd === 'string' && cwd.trim()) {
-        const name = basename(cwd.replace(/[\\/]+$/, ''));
+        const name = basename(mainCheckout(cwd).replace(/[\\/]+$/, ''));
         if (name) st.project = name;
         if (!st.projectDir && existsFn(cwd)) {
-          st.projectDir = cwd;
+          st.projectDir = mainCheckout(cwd);
           st.tracker = createSubprojectTracker(cwd, listChildSubprojects(cwd, { existsFn, readdirFn }));
         }
       }
@@ -511,7 +515,7 @@ export class UsageCollector {
           const pre = JSON.parse(line);
           if (typeof pre.cwd === 'string' && existsSync(pre.cwd)) {
             ctx.rootDir = pre.cwd;
-            if (!this.projectDirs.has(ctx.project)) this.projectDirs.set(ctx.project, ctx.rootDir);
+            if (!this.projectDirs.has(ctx.project)) this.projectDirs.set(ctx.project, mainCheckout(ctx.rootDir));
             ctx.tracker = createSubprojectTracker(ctx.rootDir, this.getChildMap(ctx.rootDir));
           }
         } catch {
@@ -655,8 +659,8 @@ export class UsageCollector {
       const cache5m = num(r.cacheWrite);
       if (!input && !output && !cacheRead && !cache5m) continue;
       const dt = new Date(r.ms);
-      const project = r.dir ? basename(r.dir) : 'opencode';
-      if (r.dir && !this.projectDirs.has(project) && existsSync(r.dir)) this.projectDirs.set(project, r.dir);
+      const project = r.dir ? basename(mainCheckout(r.dir)) : 'opencode';
+      if (r.dir && !this.projectDirs.has(project) && existsSync(r.dir)) this.projectDirs.set(project, mainCheckout(r.dir));
       this.putCall(file, `oc|${r.id}`, {
         agent: 'opencode',
         day: localDay(dt),

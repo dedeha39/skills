@@ -12,6 +12,9 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 - `usage-report`: prices for Claude Opus 5.6, Claude Sonnet 5.6 and Gemini Helium.
 
 ### Fixed
+- `swarm-view`: a session that another session started (a side session, usually in its own worktree) was listed as a separate project. It is now an agent in the hive of the session that started it, with its brief, reports, plan and tokens, and is indented under it in the session list. It can still be opened on its own.
+- `swarm-view`: notes the app puts in front of a message are no longer shown as the user's words.
+- `usage-report`: work in a Claude Code worktree is counted under its project instead of a separate "(worktree)" project. This also changes past days.
 - `swarm-view`: the plan progress follows `update_plan` calls that only move steps (`advance`, `done`, `start`) and the final `wrap_up`. It used to stay at the first step.
 
 ## [0.2.0] - unreleased

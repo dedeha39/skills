@@ -2,8 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { renderDashboardHtml } from '../skills/usage-report/scripts/usage-report.mjs';
@@ -29,9 +32,9 @@ function get(port, path, host) {
   });
 }
 
-async function startServer(script, args, readyPath) {
+async function startServer(script, args, readyPath, mode = ['--demo']) {
   const port = await freePort();
-  const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), '--demo', '--port', String(port), ...args], { stdio: 'ignore' });
+  const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...mode, '--port', String(port), ...args], { stdio: 'ignore' });
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline) {
     try {
@@ -102,6 +105,48 @@ test('swarm-view --demo starts and answers /api/health', async () => {
     assert.ok(snap.agents.every((a) => a.modelObserved.startsWith('claude-')));
   } finally {
     child.kill();
+  }
+});
+
+test('swarm-view shows a session started by another one as its agent, not as a project of its own', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-side-'));
+  const parent = '11111111-1111-4111-8111-111111111111';
+  const side = '22222222-2222-4222-8222-222222222222';
+  const local = 'local_33333333-3333-4333-8333-333333333333';
+  const at = (min) => new Date(Date.now() - (60 - min) * 60000).toISOString();
+  const write = (dir, id, recs) => {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    fs.writeFileSync(path.join(root, dir, id + '.jsonl'), recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  };
+  const asst = (min, content, stop) => ({ type: 'assistant', timestamp: at(min), message: { id: 'm' + min, model: 'claude-opus-4-5', stop_reason: stop, content, usage: { input_tokens: 5, output_tokens: 7 } } });
+  write('C--work-shop', parent, [
+    { type: 'user', timestamp: at(0), uuid: 'u1', origin: { kind: 'human' }, message: { role: 'user', content: 'Build the shop' } },
+    asst(1, [{ type: 'tool_use', id: 't1', name: 'mcp__ccd_session__start_session', input: { title: 'Fix prices' } }], 'tool_use'),
+    { type: 'user', timestamp: at(2), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: `Started session "Fix prices" (session_id: ${local}, name: fix)` }] }] } },
+    asst(3, [{ type: 'tool_use', id: 't2', name: 'SendMessage', input: { to: local, message: 'Also check VAT' } }], 'tool_use'),
+  ]);
+  write('C--work-shop--claude-worktrees-fix-prices-ab12cd', side, [
+    { type: 'derived-from', v: 1, sessionId: side, sessions: [{ type: 'claude_code_session', id: parent, via: 'launch', started: side }] },
+    { type: 'custom-title', customTitle: 'Fix prices', sessionId: side },
+    { type: 'user', timestamp: at(2), message: { role: 'user', content: '<system-reminder>\nnoise\n</system-reminder>\nTask: correct the prices' } },
+    asst(4, [{ type: 'text', text: 'Prices corrected.' }], 'end_turn'),
+  ]);
+  const { port, child } = await startServer('../skills/swarm-view/scripts/swarm-live.mjs', [], '/api/health', ['--projects-dir', root]);
+  try {
+    const { sessions } = JSON.parse((await get(port, '/api/sessions')).body);
+    assert.deepEqual(sessions.map((s) => [s.id, s.depth, s.agents]), [[parent, 0, 1], [side, 1, 0]]);
+    const snap = JSON.parse((await get(port, '/api/session')).body);
+    assert.equal(snap.meta.id, parent);
+    assert.equal(snap.agents.length, 1);
+    const [a] = snap.agents;
+    assert.equal(a.description, 'Fix prices');
+    assert.equal(a.status, 'done');
+    assert.equal(a.tokens.output, 7);
+    assert.ok(a.session.endsWith('/' + side));
+    assert.deepEqual(snap.posts.filter((p) => p.from === a.id || p.to === a.id).map((p) => [p.kind, p.text]).sort(), [['brief', 'Task: correct the prices'], ['message', 'Also check VAT'], ['report', 'Prices corrected.']]);
+  } finally {
+    child.kill();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 

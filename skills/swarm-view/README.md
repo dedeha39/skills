@@ -5,6 +5,7 @@ A local, live "Swarm" viewer for Claude Code multi-agent sessions: one coordinat
 ![Hive](docs/screenshots/hive.jpg)
 
 - The dark cell in the middle is the coordinator. Every subagent is a cell around it, in the order they started.
+- A session that the coordinator started as a session of its own (in its own worktree, for example) is a cell too. Its panel has a button that opens that session on its own, and the session list shows it under its parent.
 - Cell height is output tokens. The fill is the status: orange running, cream done, low amber waiting, red failed.
 - Every message is a bee flying from sender to receiver. **Watch from the start** replays the whole session.
 - Scroll to zoom, drag to turn, click a cell for its brief, report, files and tools. English and Turkish.
