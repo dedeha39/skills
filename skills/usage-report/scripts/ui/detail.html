@@ -16,39 +16,36 @@
 <main>
   <div class="bar" id="bar">
     <button type="button" class="btn only-small" id="menu"></button>
-    <div class="seg" id="period" role="group"></div>
-    <div class="seg" id="agent" role="group"></div>
-    <span class="grow"></span>
+    <h1 id="name">…</h1><p id="about"></p>
     <button type="button" class="btn" id="jump"></button>
     <button type="button" class="btn" id="share"></button>
   </div>
   <section id="use">
-    <div id="stage">
-      <canvas id="comb"></canvas>
-      <div id="labels" aria-hidden="true"></div>
-      <header class="title"><h1 id="name">…</h1><p id="about"></p></header>
-      <div class="seg" id="cells" role="group"></div>
-      <div class="kpis" id="kpis"></div>
-      <p id="hint"></p>
+    <div class="picks">
+      <div class="seg" id="period" role="group"></div>
+      <div class="seg" id="agent" role="group"></div>
+      <button type="button" class="btn dark" id="reset" hidden></button>
     </div>
-    <section class="block">
-      <div class="head"><h2 id="chart-title"></h2><div class="seg" id="split" role="group"></div></div>
+    <div class="kpis" id="kpis"></div>
+    <section class="sheet" id="top">
+      <div class="head"><h2 id="chart-title"></h2><div class="seg" id="split" role="group"></div><div class="seg" id="shape" role="group"></div></div>
       <div class="chart" id="chart"></div>
+      <div id="stage" hidden><canvas id="comb"></canvas><div id="labels" aria-hidden="true"></div></div>
       <div class="legend" id="legend"></div>
     </section>
-    <div class="pair">
-      <section class="block"><h2 id="weeks-title"></h2><div id="weeks"></div></section>
-      <section class="block"><h2 id="hours-title"></h2><div id="hours"></div></section>
-    </div>
-    <section class="block">
+    <section class="sheet" id="low">
       <div class="head"><div class="seg" id="tab" role="group"></div><span class="grow"></span><input type="search" id="q"><button type="button" class="btn" id="csv"></button></div>
       <div class="scroll" id="table"></div>
       <p class="foot" id="foot"></p>
     </section>
-    <section class="block" id="repos-block"><h2 id="repos-title"></h2><div id="repos"></div></section>
+    <aside id="side">
+      <h2 id="weeks-title"></h2><div id="weeks"></div>
+      <div id="facts"></div>
+      <h2 id="models-title"></h2><div id="models"></div>
+      <h2 id="hours-title"></h2><div id="hours"></div>
+    </aside>
   </section>
-  <section id="notes" hidden>
-    <header class="title"><h1 id="nname"></h1></header>
+  <section id="notes" class="sheet" hidden>
     <div class="head"><div class="seg" id="ntab" role="group"></div><span class="grow"></span><input type="search" id="nq"></div>
     <div class="reader"><div id="nlist"></div><article id="doc"></article></div>
   </section>
