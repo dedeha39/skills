@@ -4,12 +4,12 @@ const T = {
   tr: {
     colony: 'Kovan', feed: 'Akış', members: 'Üyeler', classic: 'Klasik görünüm', live: 'canlı', quiet: 'şu an sessiz', st: { running: 'çalışıyor', done: 'bitti', waiting: 'bekliyor', failed: 'hata' }, coord: 'Koordinatör', you: 'Sen',
     plan: (a, b) => `Planın ${a}/${b} adımı bitti`, play: 'Baştan izle', stop: 'Durdur', now: 'Şimdi', need: 'Seni bekliyor', reading: (a, b) => `Kayıtlar okunuyor, ${a} / ${b} MB`, none: 'Bu oturumda alt agent yok', search: 'Mesajlarda ara', every: 'Herkes', more: 'Daha eski mesajlar', nothing: 'Eşleşen mesaj yok',
-    brief: 'Görev', report: 'Son rapor', files: (n) => `Dokunduğu dosyalar (${n})`, tools: 'Araçlar', talk: 'Mesajları', model: 'Model', effort: 'Efor', start: 'Başlangıç', dur: 'Süre', tool: 'Araç', file: 'Dosya', out: 'Çıktı token', tot: 'Toplam token', err: 'Hata', status: 'Durum', name: 'Agent', last: 'Son yaptığı', steps: 'Adımları', off: 'Bağlantı koptu, yeniden deneniyor', dflt: 'varsayılan', close: 'Kapat', noEvents: 'Oturum bulunamadı',
+    own: 'Bu sohbeti ayrı aç', brief: 'Görev', report: 'Son rapor', files: (n) => `Dokunduğu dosyalar (${n})`, tools: 'Araçlar', talk: 'Mesajları', model: 'Model', effort: 'Efor', start: 'Başlangıç', dur: 'Süre', tool: 'Araç', file: 'Dosya', out: 'Çıktı token', tot: 'Toplam token', err: 'Hata', status: 'Durum', name: 'Agent', last: 'Son yaptığı', steps: 'Adımları', off: 'Bağlantı koptu, yeniden deneniyor', dflt: 'varsayılan', close: 'Kapat', noEvents: 'Oturum bulunamadı',
   },
   en: {
     colony: 'Hive', feed: 'Feed', members: 'Members', classic: 'Classic view', live: 'live', quiet: 'quiet now', st: { running: 'running', done: 'done', waiting: 'waiting', failed: 'failed' }, coord: 'Coordinator', you: 'You',
     plan: (a, b) => `${a} of ${b} plan steps done`, play: 'Watch from the start', stop: 'Stop', now: 'Now', need: 'Needs you', reading: (a, b) => `Reading transcripts, ${a} / ${b} MB`, none: 'No subagents in this session', search: 'Search messages', every: 'Everyone', more: 'Older messages', nothing: 'No matching messages',
-    brief: 'Brief', report: 'Final report', files: (n) => `Files touched (${n})`, tools: 'Tools', talk: 'Messages', model: 'Model', effort: 'Effort', start: 'Started', dur: 'Duration', tool: 'Tools', file: 'Files', out: 'Output tokens', tot: 'Total tokens', err: 'Errors', status: 'Status', name: 'Agent', last: 'Last action', steps: 'Steps', off: 'Disconnected, retrying', dflt: 'default', close: 'Close', noEvents: 'No session found',
+    own: 'Open this session on its own', brief: 'Brief', report: 'Final report', files: (n) => `Files touched (${n})`, tools: 'Tools', talk: 'Messages', model: 'Model', effort: 'Effort', start: 'Started', dur: 'Duration', tool: 'Tools', file: 'Files', out: 'Output tokens', tot: 'Total tokens', err: 'Errors', status: 'Status', name: 'Agent', last: 'Last action', steps: 'Steps', off: 'Disconnected, retrying', dflt: 'default', close: 'Close', noEvents: 'No session found',
   },
 };
 const $ = (id) => document.getElementById(id);
@@ -254,6 +254,10 @@ async function open(id) {
       el('p', '', el('i', 'dot ' + bucket(a.status)), `${t.st[bucket(a.status)]}${a.outcome?.note ? ', ' + a.outcome.note : ''}`),
       el('div', 'meta', m(t.model, model(a.modelObserved || a.model) || '–'), m(t.effort, a.effort || a.effortObserved || t.dflt), m(t.start, when(a.startTs)), m(t.dur, span(life(a))), m(t.out, short(a.tokens?.output)), m(t.tot, short(total(a.tokens)))),
     ];
+    if (a.session) kids.push(button('btn', t.own, () => {
+      $('session').value = a.session;
+      switchTo(a.session);
+    }));
     if (a.lastTool || a.lastText) kids.push(el('h3', '', t.last), el('p', 'txt', a.status === 'running' ? a.lastTool || a.lastText : a.lastText || a.lastTool));
     if (a.plan) kids.push(el('h3', '', `${t.steps}: ${a.plan.done}/${a.plan.total}`), el('ul', 'files', ...a.plan.items.map((x) => el('li', '', (x.status === 'completed' ? '✓ ' : x.status === 'in_progress' ? '→ ' : '· ') + x.content))));
     if (detail?.report) kids.push(el('h3', '', t.report), el('div', 'txt', typeof detail.report === 'string' ? detail.report : detail.report.text || ''));
@@ -400,14 +404,15 @@ function pickSession(key) {
 }
 async function sessions() {
   const { sessions: list } = await (await fetch('/api/sessions')).json();
-  $('session').replaceChildren(...list.map((x) => new Option(`${x.title}${x.agents ? ` (${x.agents})` : ''}`, `${x.project}/${x.id}`)));
+  $('session').replaceChildren(...list.map((x) => new Option(`${x.depth ? '\u00a0\u00a0\u00a0'.repeat(x.depth) + '↳ ' : ''}${x.title}${x.agents ? ` (${x.agents})` : ''}`, `${x.project}/${x.id}`)));
   if (D) pickSession(D.meta.key);
 }
-$('session').onchange = (e) => {
+function switchTo(key) {
   show('colony');
-  history.replaceState(null, '', '?s=' + encodeURIComponent(e.target.value));
-  connect(e.target.value);
-};
+  history.replaceState(null, '', '?s=' + encodeURIComponent(key));
+  connect(key);
+}
+$('session').onchange = (e) => switchTo(e.target.value);
 $('lang').onclick = () => {
   lang = lang === 'tr' ? 'en' : 'tr';
   localStorage.setItem('sea-lang', lang);

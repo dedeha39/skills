@@ -15,6 +15,7 @@ import {
   renderMiniHtml,
   miniSummary,
 } from '../skills/usage-report/scripts/usage-report.mjs';
+import { claudeProjectName, mainCheckout } from '../skills/usage-report/scripts/lib/collector.mjs';
 import { diffPayload, applyDelta } from '../skills/usage-report/scripts/lib/delta.mjs';
 import { isAllowedHost, parseOptions, configDir } from '../skills/usage-report/scripts/lib/config.mjs';
 
@@ -238,4 +239,13 @@ test('options: defaults bind loopback, flags override, config dir is per-platfor
   assert.match(configDir({}, 'linux', '/h'), /[\\/]h[\\/]\.config[\\/]usage-report$/);
   assert.match(configDir({ XDG_CONFIG_HOME: '/x' }, 'linux', '/h'), /[\\/]x[\\/]usage-report$/);
   assert.match(configDir({}, 'darwin', '/h'), /Library[\\/]Application Support[\\/]usage-report$/);
+});
+
+test('a Claude Code worktree counts as the project it belongs to', () => {
+  const root = path.join('x', 'projects');
+  const name = (folder) => claudeProjectName(path.join(root, folder, 's.jsonl'), root);
+  assert.equal(name('C--Users-me-Desktop-shop--claude-worktrees-fix-prices-ab12cd'), 'shop');
+  assert.equal(name('C--Users-me-Desktop-shop'), 'shop');
+  assert.equal(mainCheckout('C:\\work\\shop\\.claude\\worktrees\\fix-prices-ab12cd'), 'C:\\work\\shop');
+  assert.equal(mainCheckout('/work/shop'), '/work/shop');
 });

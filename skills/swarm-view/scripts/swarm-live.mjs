@@ -218,6 +218,8 @@ function newState(project, id) {
     agents: new Map(),
     tuToAgent: new Map(),
     launches: new Map(),
+    sideLaunches: new Map(), // start_session tool id -> its input
+    sideByLocal: new Map(), // the app's local_ session id -> that input
     seenMain: new Set(),
     plan: null,
     asks: [],
@@ -284,11 +286,21 @@ function ensureAgent(st, id) {
 function setOutcome(a, kind, ts, note) {
   if (!a.outcome || ts >= a.outcome.ts || (a.outcome.kind === 'waiting' && kind !== 'waiting')) a.outcome = { kind, ts, note: note || '' };
 }
+/** What was really written: the app puts its own notes in front of some messages. */
+const withoutNotes = (text) => text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>\s*/g, '').trim();
+/** Side sessions are messaged by the app's local_ id; show them as the agent they are here. */
+function sideTarget(st, from, to, final) {
+  if (typeof to !== 'string' || !to.startsWith('local_')) return to;
+  const title = (st.sideByLocal.get(to) || {}).title;
+  const a = title && [...st.agents.values()].find((x) => x.session && x.description === title);
+  return a ? a.id : from !== 'coordinator' ? 'coordinator' : (final && title) || to;
+}
 function addPost(st, key, p) {
   if (key) {
     if (st.postKeys.has(key)) return null;
     st.postKeys.add(key);
   }
+  p.to = sideTarget(st, p.from, p.to);
   p.seq = st.posts.length;
   p.text = cap(p.text);
   st.posts.push(p);
@@ -426,6 +438,8 @@ function mainAssistant(st, r, ts) {
       });
       const aid = st.tuToAgent.get(b.id);
       if (aid) launchInfo(st, ensureAgent(st, aid), b.id);
+    } else if (b.name === 'mcp__ccd_session__start_session') {
+      st.sideLaunches.set(b.id, i);
     } else if (b.name === 'SendMessage') {
       const to = String(i.to || i.recipient || '?');
       addPost(st, 'send:' + b.id, { ts, from: 'coordinator', to, kind: 'message', title: String(i.summary || ''), text: typeof i.message === 'string' ? i.message : JSON.stringify(i.message || '') });
@@ -464,8 +478,8 @@ function mainUser(st, r, ts) {
   const origin = r.origin || {};
   const content = msg.content;
   if (origin.kind === 'human' && !r.isMeta && !r.isCompactSummary) {
-    const text = blockText(content);
-    if (text.trim()) {
+    const text = withoutNotes(blockText(content));
+    if (text) {
       addPost(st, 'h:' + (r.uuid || fnv(text) + ts), { ts, from: 'human', to: 'coordinator', kind: 'human', text });
       if (ts) st.lastHumanTs = Math.max(st.lastHumanTs, ts);
     }
@@ -483,6 +497,11 @@ function mainUser(st, r, ts) {
   for (const b of content) {
     if (!b || b.type !== 'tool_result') continue;
     const tuid = b.tool_use_id;
+    if (st.sideLaunches.has(tuid)) {
+      const m = /session_id: (local_[\w-]+)/.exec(blockText(b.content));
+      if (m) st.sideByLocal.set(m[1], st.sideLaunches.get(tuid));
+      continue;
+    }
     const L = st.launches.get(tuid);
     if (L) {
       const tur = r.toolUseResult && typeof r.toolUseResult === 'object' ? r.toolUseResult : {};
@@ -574,6 +593,34 @@ function handleSub(st, a, r) {
       else if (a.plan) a.plan = movePlan(a.plan, i);
     }
   }
+}
+
+/** A session this one started: its own transcript, shown as one more agent. */
+function handleSide(st, a, r) {
+  const ts = tsOf(r);
+  if (r.type === 'custom-title') {
+    if (typeof r.customTitle === 'string' && r.customTitle) a.description = r.customTitle;
+    return;
+  }
+  if (r.type === 'user') {
+    if (r.isMeta || r.isCompactSummary || r.toolUseResult) return;
+    const text = withoutNotes(blockText(r.message && r.message.content));
+    if (!text) return;
+    if (!a.prompt) {
+      a.prompt = cap(text);
+      a.startTs = a.startTs || ts;
+      addPost(st, 'brief:' + a.id, { ts, from: 'coordinator', to: a.id, kind: 'brief', title: a.description, text });
+    } else if (r.origin && r.origin.kind === 'human') {
+      addPost(st, 'h:' + (r.uuid || fnv(text) + ts), { ts, from: 'human', to: a.id, kind: 'message', text });
+    }
+    return;
+  }
+  handleSub(st, a, r);
+  if (r.type !== 'assistant' || !r.message || r.message.stop_reason !== 'end_turn') return;
+  const text = blockText(r.message.content).trim();
+  if (!text) return;
+  setOutcome(a, 'done', ts);
+  addReport(st, a.id, ts, text, 'done', 'side-session');
 }
 
 function applyMeta(st, a, m) {
@@ -685,6 +732,7 @@ async function scan(st, initial) {
     try {
       for (const n of await fsp.readdir(st.subDir)) if (n.endsWith('.jsonl')) total += (await fsp.stat(path.join(st.subDir, n))).size;
     } catch {}
+    for (const k of await sideSessions(st.id)) total += k.size;
     st.totalBytes = total;
   }
   // custom title
@@ -732,6 +780,31 @@ async function scan(st, initial) {
       changed = true;
     }
   }
+  for (const k of await sideSessions(st.id)) {
+    const a = ensureAgent(st, 'a' + k.id.replace(/-/g, '').toLowerCase());
+    if (!a.session) {
+      a.session = k.project + '/' + k.id;
+      a.type = 'side session';
+      a.background = true;
+      a.hasFile = true;
+      changed = true;
+    }
+    const file = path.join(ROOT, k.project, k.id + '.jsonl');
+    const title = (await customTitle(k.project, k.id)) || a.description || (await firstHumanTitle(file));
+    if (title && title !== a.description) {
+      a.description = title;
+      changed = true;
+    }
+    const launch = [...st.sideByLocal.values()].find((x) => x.title === a.description);
+    if (launch && launch.model) a.model = String(launch.model);
+    if (await readIncremental(st, file, (r) => handleSide(st, a, r), initial)) changed = true;
+    const f = st.files.get(file);
+    if (f && f.mtime !== a.mtime) {
+      a.mtime = f.mtime;
+      changed = true;
+    }
+  }
+  if (st.sideByLocal.size) for (const p of st.posts) p.to = sideTarget(st, p.from, p.to, true);
   return changed;
 }
 
@@ -844,6 +917,8 @@ function agentStatus(a, now) {
   if (a.finishedMeta) return 'done';
   return a.hasFile || a.startTs ? 'waiting' : 'waiting';
 }
+/** Something is being written: here, or in a session this one started. */
+const isLive = (st, now) => now - Math.max(st.mainMtime, ...[...st.agents.values()].map((a) => (a.session ? a.mtime : 0))) < LIVE_MS;
 function serAgent(a, now) {
   const status = agentStatus(a, now);
   const plan = a.plan ? { done: a.plan.filter((x) => x.status === 'completed').length, total: a.plan.length, items: a.plan } : null;
@@ -858,6 +933,7 @@ function serAgent(a, now) {
     effortObserved: a.effortObs || '',
     resumed: !!(a.outcome && a.outcome.kind === 'done' && a.lastActTs > a.outcome.ts + 5000),
     background: a.background,
+    session: a.session || '', // a side session has a page of its own
     startTs: a.startTs || a.firstTs,
     firstTs: a.firstTs,
     lastTs: a.lastTs,
@@ -900,7 +976,7 @@ function snapshot(st, fromSeq) {
       project: st.project,
       id: st.id,
       title: st.customTitle || (firstHuman ? firstHuman.text.split('\n')[0].slice(0, 120) : st.id),
-      live: now - st.mainMtime < LIVE_MS,
+      live: isLive(st, now),
       mainMtime: st.mainMtime,
       lastTs: st.lastTs,
       loading: st.loading,
@@ -957,7 +1033,7 @@ function progress(st) {
 }
 function statusSig(st) {
   const now = Date.now();
-  let sig = String(now - st.mainMtime < LIVE_MS);
+  let sig = String(isLive(st, now));
   for (const ag of st.agents.values()) sig += ag.id + agentStatus(ag, now);
   return sig;
 }
@@ -1008,7 +1084,40 @@ async function firstHumanTitle(file) {
     if (fh) await fh.close();
   }
 }
-async function listSessions(limit = 80) {
+async function customTitle(project, id) {
+  try {
+    const c = JSON.parse(await fsp.readFile(path.join(ROOT, project, id, 'custom-title.json'), 'utf8'));
+    return c && typeof c.customTitle === 'string' ? c.customTitle : '';
+  } catch {
+    return '';
+  }
+}
+const parentCache = new Map(); // path -> id of the session that started it, '' = none
+/** A session started by another one names it in a derived-from record at the top of its transcript. */
+async function parentOf(file, id) {
+  if (parentCache.has(file)) return parentCache.get(file);
+  let fh;
+  try {
+    fh = await fsp.open(file, 'r');
+    const buf = Buffer.alloc(16 * 1024);
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+    const lines = buf.toString('utf8', 0, bytesRead).split('\n');
+    if (lines.length < 2) return ''; // still being written
+    let parent = '';
+    for (const l of lines.slice(0, -1)) {
+      if (!l.startsWith('{"type":"derived-from"')) continue;
+      const from = (JSON.parse(l).sessions || []).find((x) => x && x.via === 'launch' && x.id !== id && RE_SESSION.test(x.id));
+      if (from) parent = from.id;
+    }
+    parentCache.set(file, parent);
+    return parent;
+  } catch {
+    return '';
+  } finally {
+    if (fh) await fh.close();
+  }
+}
+async function allSessions() {
   const out = [];
   let projects = [];
   try {
@@ -1030,12 +1139,39 @@ async function listSessions(limit = 80) {
       if (!RE_SESSION.test(id)) continue;
       try {
         const s = await fsp.stat(path.join(ROOT, p.name, f));
-        out.push({ project: p.name, id, mtime: s.mtimeMs, size: s.size });
+        out.push({ project: p.name, id, mtime: s.mtimeMs, size: s.size, parent: await parentOf(path.join(ROOT, p.name, f), id) });
       } catch {}
     }
   }
-  out.sort((a, b) => b.mtime - a.mtime);
-  const top = out.slice(0, limit);
+  return out;
+}
+let sideIndex = { at: 0, list: [] };
+async function sideSessions(id) {
+  if (Date.now() - sideIndex.at > 4000) sideIndex = { at: Date.now(), list: (await allSessions()).filter((x) => x.parent) };
+  return sideIndex.list.filter((x) => x.parent === id);
+}
+/** Newest first; the sessions a session started follow it, one level deeper. */
+function nest(all) {
+  const ids = new Set(all.map((x) => x.id));
+  const kids = new Map();
+  for (const x of all) if (x.parent && ids.has(x.parent)) kids.set(x.parent, [...(kids.get(x.parent) || []), x]);
+  const out = [];
+  const seen = new Set();
+  const newest = (x, path = []) => (path.includes(x.id) ? 0 : Math.max(x.mtime, ...(kids.get(x.id) || []).map((k) => newest(k, [...path, x.id]))));
+  const add = (x, depth) => {
+    if (seen.has(x.id)) return;
+    seen.add(x.id);
+    const mine = (kids.get(x.id) || []).sort((a, b) => b.mtime - a.mtime);
+    out.push({ ...x, depth, side: mine.length });
+    for (const k of mine) add(k, depth + 1);
+  };
+  const byNew = all.map((x) => [newest(x), x]).sort((a, b) => b[0] - a[0]);
+  for (const [, x] of byNew) if (!x.parent || !ids.has(x.parent)) add(x, 0);
+  for (const [, x] of byNew) add(x, 0);
+  return out;
+}
+async function listSessions(limit = 80) {
+  const top = nest(await allSessions()).slice(0, limit);
   for (const s of top) {
     const dir = path.join(ROOT, s.project, s.id);
     try {
@@ -1043,10 +1179,8 @@ async function listSessions(limit = 80) {
     } catch {
       s.agents = 0;
     }
-    let title = '';
-    try {
-      { const c = JSON.parse(await fsp.readFile(path.join(dir, 'custom-title.json'), 'utf8')); title = c && typeof c.customTitle === 'string' ? c.customTitle : ''; }
-    } catch {}
+    s.agents += s.side;
+    let title = await customTitle(s.project, s.id);
     if (!title) {
       const file = path.join(ROOT, s.project, s.id + '.jsonl');
       const c = titleCache.get(file);
@@ -1257,7 +1391,7 @@ const server = http.createServer(async (req, res) => {
       let k = DEMO ? { project: DEMO_PROJECT, id: DEMO_ID } : parseKey(u.searchParams);
       if (!k && p !== '/api/agent') {
         const list = await listSessions(40);
-        const pick = list.find((x) => x.agents > 0) || list[0];
+        const pick = list.find((x) => x.agents > 0 && !x.depth) || list[0];
         if (pick) k = { project: pick.project, id: pick.id };
       }
       if (!k) return json(res, 404, { error: 'no session' });
@@ -2083,8 +2217,8 @@ function clientMain() {
       sel.innerHTML = j.sessions
         .map((s) => {
           const k = s.project + '/' + s.id;
-          const proj = s.project.replace(/^(?:[A-Za-z]-)?-(?:Users|home)-[^-]+-/i, '');
-          return `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(s.title.slice(0, 60))} — ${esc(proj)}${s.agents ? ' · ' + s.agents + ' agents' : ''} · ${esc(ago(s.mtime))}</option>`;
+          const proj = s.project.replace(/--claude-worktrees-.*$/, '').replace(/^(?:[A-Za-z]-)?-(?:Users|home)-[^-]+-/i, '');
+          return `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${s.depth ? '&nbsp;&nbsp;'.repeat(s.depth) + '↳ ' : ''}${esc(s.title.slice(0, 60))} — ${esc(proj)}${s.agents ? ' · ' + s.agents + ' agents' : ''} · ${esc(ago(s.mtime))}</option>`;
         })
         .join('');
     } catch {}
