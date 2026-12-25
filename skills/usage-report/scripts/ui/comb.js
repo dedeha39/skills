@@ -3,7 +3,7 @@
 import * as THREE from '/ui/vendor/three.module.min.js';
 
 const MAX = 1100;
-const TALL = 5.2;
+const TALL = 3.1;
 const LIT = new THREE.Color('#ffffff');
 const hex = (r) => Array.from({ length: 6 }, (_, i) => new THREE.Vector2(Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * r, Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * r));
 const place = (q, r) => ({ q, r, x: Math.sqrt(3) * (q + (r & 1) / 2), z: 1.5 * r });
@@ -73,7 +73,7 @@ export function createComb(canvas, { onPick, onHover, onFrame, still }) {
 
   /** list: { id, value 0..1, color, dim, sel, spot? }; without spots the list fills a wide patch, first ones at the back */
   function set(list, theme) {
-    look = theme.dark ? { wall: '#100d08', fill: '#070504' } : { wall: '#e9e5da', fill: '#d6d1c4' };
+    look = theme.dark ? { wall: '#100d08', fill: '#070504' } : { wall: '#fff0c4', fill: '#ffdf8f' };
     const bg = new THREE.Color(theme.bg);
     renderer.setClearColor(bg);
     scene.fog = new THREE.Fog(bg, 10, 60);
@@ -84,7 +84,9 @@ export function createComb(canvas, { onPick, onHover, onFrame, still }) {
     const taken = new Map();
     if (list[0]?.spot) list.forEach((n) => taken.set(n.spot.join(','), n));
     else {
-      const near = all.slice().sort((a, b) => Math.hypot(a.x * 0.62, a.z) - Math.hypot(b.x * 0.62, b.z)).slice(0, list.length);
+      // a wide panel gets a wide patch, so the cells stay as large as they can be
+      const k = Math.max(0.3, Math.min(1, 1.1 / cam.aspect));
+      const near = all.slice().sort((a, b) => Math.hypot(a.x * k, a.z) - Math.hypot(b.x * k, b.z)).slice(0, list.length);
       near.sort((a, b) => a.z - b.z || Math.abs(a.x) - Math.abs(b.x)).forEach((s, i) => taken.set(key(s), list[i]));
     }
     const old = new Map(cells.map((c) => [c.id, c]));
@@ -122,6 +124,7 @@ export function createComb(canvas, { onPick, onHover, onFrame, still }) {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     cam.aspect = w / h;
+    cam.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -157,17 +160,14 @@ export function createComb(canvas, { onPick, onHover, onFrame, still }) {
     }
     spin += (wantSpin - spin) * ease;
     mid.lerp(wantMid, ease);
-    // the columns keep clear of the figures on the left on wide screens
-    const wide = w > 820;
     const tan = Math.tan((cam.fov * Math.PI) / 360);
-    const want = Math.max((box.d * 0.66 + TALL * 0.98) / (2 * tan) , box.w / (2 * tan * cam.aspect * (wide ? 0.6 : 0.94))) + box.d * 0.4;
+    const want = Math.max((box.d * 0.66 + TALL * 0.98) / (2 * tan) , box.w / (2 * tan * cam.aspect * 0.94)) + box.d * 0.4;
     dist = first ? want : dist + (want - dist) * ease;
     first = false;
     scene.fog.near = dist * 1.02;
     scene.fog.far = dist * 1.75;
     cam.position.set(mid.x + Math.sin(spin) * dist * 0.76, dist * 0.65, mid.z + Math.cos(spin) * dist * 0.76);
-    cam.lookAt(mid.x, 1.9, mid.z);
-    cam.setViewOffset(w, h, wide ? -w * 0.16 : 0, 0, w, h);
+    cam.lookAt(mid.x, 1.25, mid.z);
     cam.updateMatrixWorld();
     renderer.render(scene, cam);
     const spots = nodes.map((c) => {

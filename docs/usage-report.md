@@ -38,7 +38,7 @@ node skills/usage-report/scripts/usage-live.mjs --demo --port 3858   # synthetic
 | Path | Payload |
 |---|---|
 | `/` | 3D summary: a tower per day |
-| `/detail`, `/detail?view=notes` | Full dashboard around a 3D honeycomb; project notes |
+| `/detail`, `/detail?view=notes` | Full dashboard on one screen, with an optional 3D comb; project notes |
 | `/classic`, `/usage`, `/brain` | Classic dashboard: overview, telemetry, docs (~78 KB); data is fetched separately |
 | `/?mini=1` | Stand-alone 1-line strip (~2.6 KB) + `/api/mini` (~0.2 KB) |
 | `/api/data` | Aggregated rows and summary |

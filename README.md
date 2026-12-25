@@ -44,7 +44,7 @@ Plugins: `project-brain`, `session-close`, `usage-report`, `swarm-view`.
 
 | Summary (`/`) | Detail (`/detail`) |
 |---|---|
-| ![Summary: a 3D tower of cubes per day](docs/images/usage-summary.jpg) | ![Detail: a 3D honeycomb of projects](docs/images/usage-detail.jpg) |
+| ![Summary: a 3D tower of cubes per day](docs/images/usage-summary.jpg) | ![Detail: chart, tables, calendar, models and hours on one screen](docs/images/usage-detail.jpg) |
 
 The classic dashboard (picture at the top) is at `/classic`:
 
