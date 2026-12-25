@@ -8,6 +8,7 @@
 - [skills/session-close/SKILL.md](skills/session-close/SKILL.md): end-of-session checklist (journal, ADRs, bugs, STATUS, privacy check)
 - [skills/usage-report/SKILL.md](skills/usage-report/SKILL.md): token usage and API-equivalent cost per agent, day, project, model and subagent; static report or live server on 127.0.0.1:3847 with `/?mini=1` strip; `scripts/prices.json` with sources; unknown models shown as unpriced
 - [skills/swarm-view/SKILL.md](skills/swarm-view/SKILL.md): live read-only viewer of a Claude Code coordinator and its subagents on 127.0.0.1:3848 (3D beehive with replay, feed, members; four-tab view at /classic)
+- [skills/agentic-calis/SKILL.md](skills/agentic-calis/SKILL.md): run a project with several agents ("agentic çalış"): roster discussion, local trial, then GitHub; `scripts/agentic.mjs` gives each agent a git worktree and file section, tests every merge and tags `working-NNN` versions for rollback
 
 ## Docs
 

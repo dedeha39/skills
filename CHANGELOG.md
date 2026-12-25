@@ -5,6 +5,7 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 ## [Unreleased]
 
 ### Added
+- `agentic-calis` 0.1.0: new skill to run a project with several agents. Roster discussion first, a local trial on 1-2 tasks, then GitHub. `agentic.mjs` gives each agent a git worktree and a file section, tests every merge, tags `working-NNN` versions and rolls back without rewriting history. Pushing is off by default.
 - `swarm-view` 0.3.0: new main page, a 3D beehive (three.js, included in the skill, no CDN). Cells are agents, height is output tokens, fill is status, messages are bees; with replay, feed, members, agent detail, English and Turkish. The four-tab view moved to `/classic`.
 - `usage-report` 0.3.0: two new live pages. `/` is a 3D summary (a tower per day, each cube a fixed amount of money, colour = model). `/detail` puts everything the classic dashboard has on one screen on a desktop, with no page scrolling: cost, tokens and calls are the tabs of the chart (by project, model or agent, or as a 3D comb), the 12-week calendar, busiest day, streak, models and hours stay in view, tables have CSV, and each project's notes open from the project list. Ctrl+K search, a picture to share, light and dark. English and Turkish. The classic dashboard moved from `/` to `/classic`; `/usage` and `/brain` are unchanged.
 - `usage-report`: opencode, Antigravity CLI/IDE and local Ollama usage.
