@@ -5,7 +5,7 @@
     "url": "https://github.com/dedeha39"
   },
   "metadata": {
-    "description": "Cross-agent engineering skills: persistent repo memory, session close-out, a local AI usage dashboard and a subagent swarm viewer. Zero dependencies, local-only.",
+    "description": "Cross-agent engineering skills: persistent repo memory, session close-out, a local AI usage dashboard, a subagent swarm viewer and a multi-agent git workflow. Zero dependencies, local-only.",
     "version": "0.2.0"
   },
   "plugins": [
@@ -40,6 +40,14 @@
       "source": "./",
       "strict": false,
       "skills": ["./skills/swarm-view"]
+    },
+    {
+      "name": "agentic-calis",
+      "description": "Run a project with several agents: agreed roster, one git worktree and file section per agent, tested local merges and working versions to roll back to.",
+      "version": "0.1.0",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/agentic-calis"]
     }
   ]
 }

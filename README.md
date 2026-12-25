@@ -1,10 +1,10 @@
 # dedeha39/skills
 
-**Four small, self-contained agent skills that keep your project memory on disk and show what your AI coding agents cost, all local and with zero dependencies.**
+**Five small, self-contained agent skills that keep your project memory on disk, run several agents on one project without collisions and show what your AI coding agents cost, all local and with zero dependencies.**
 
 [![validate](https://github.com/dedeha39/skills/actions/workflows/validate.yml/badge.svg)](https://github.com/dedeha39/skills/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-111111?style=flat-square)](LICENSE)
-[![Skills: 4](https://img.shields.io/badge/Skills-4-111111?style=flat-square)](skills/)
+[![Skills: 5](https://img.shields.io/badge/Skills-5-111111?style=flat-square)](skills/)
 [![Dependencies: 0](https://img.shields.io/badge/Dependencies-0-111111?style=flat-square)](skills/usage-report/scripts/)
 [![Node 18+](https://img.shields.io/badge/Node-18%2B-111111?style=flat-square)](.github/workflows/validate.yml)
 [![Works with](https://img.shields.io/badge/Works%20with-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20Cursor-111111?style=flat-square)](llms.txt)
@@ -29,7 +29,7 @@ npx skills add dedeha39/skills --skill usage-report # just one
 /plugin install usage-report@dedeha39-skills
 ```
 
-Plugins: `project-brain`, `session-close`, `usage-report`, `swarm-view`.
+Plugins: `project-brain`, `session-close`, `usage-report`, `swarm-view`, `agentic-calis`.
 
 **Manual (Codex, Antigravity, Cursor, anything that reads `SKILL.md`):** copy a folder from [`skills/`](skills/) into your agent's skills directory, for example `~/.claude/skills/`, `~/.codex/skills/`, `<project>/.agents/skills/` or `~/.gemini/config/skills/`. Each folder carries its own scripts. On Windows, `.\install.ps1 -Target All` does the copy ([details](docs/install.md)).
 
@@ -41,6 +41,7 @@ Plugins: `project-brain`, `session-close`, `usage-report`, `swarm-view`.
 | [`session-close`](skills/session-close/SKILL.md) | A closing checklist that writes the journal, ADRs, bug notes and STATUS before you leave | "wrap up the session" | any agent, git |
 | [`usage-report`](skills/usage-report/SKILL.md) | Token usage and API-equivalent cost for Claude Code, Codex CLI, Antigravity, opencode and local Ollama models, per day, project, model and subagent; static report or live dashboard with a 1-line mini strip | "how much did I use Claude this week?" | Node 18+ |
 | [`swarm-view`](skills/swarm-view/SKILL.md) | Live read-only 3D beehive of a Claude Code coordinator and its subagents, with feed, members and replay | "show my subagents" | Node 18+ |
+| [`agentic-calis`](skills/agentic-calis/SKILL.md) | Several agents on one project: agree the roster, try it locally on 1-2 tasks, then GitHub. One git worktree and file section per agent; every merge is tested and tagged as a version to roll back to | "agentic çalış", "split this across agents" | Node 18+, git, an agent that can start subagents |
 
 | Summary (`/`) | Detail (`/detail`) |
 |---|---|
@@ -78,13 +79,14 @@ Every skill is a plain `SKILL.md` plus Node scripts, so any agent that loads ski
 | `session-close` | Yes | Yes | Yes | A plain checklist; needs git. |
 | `usage-report` | Yes | Yes | Yes | Reads `~/.claude/projects`, `~/.codex/sessions` and `~/.gemini/antigravity/brain` (token counts only). The Codex parser is tested with synthetic records. |
 | `swarm-view` | Yes | Runs, shows Claude Code sessions only | Runs, shows Claude Code sessions only | Codex logs have no known parent/child agent link. Antigravity's JSON files have one, but an adapter isn't built yet. See [swarm-view: Agent support](skills/swarm-view/README.md#agent-support-claude-code-only-for-now). |
+| `agentic-calis` | Yes | Not tested | Not tested | The script is plain Node and git and is tested on its own; a full run with real subagents has not been done yet. |
 
 - Skill instructions use `${CLAUDE_SKILL_DIR}/scripts/...`. Claude Code fills that in; other agents are told in each `SKILL.md` to use the `scripts/` folder next to it.
 - No skill depends on Claude Code hooks. `claude-dev-mod/` is a separate, optional Claude Code desktop mod and is not part of any skill.
 
 ## Privacy
 
-Everything runs on your machine. The dashboards bind `127.0.0.1`, reject foreign `Host` headers (DNS-rebinding guard), load nothing from CDNs and make no network requests, with one exception you have to turn on yourself: "Show remaining limits" in `usage-report` sends your local Claude Code and Codex logins to `api.anthropic.com` and `chatgpt.com` to read your limits. `usage-report` reads only token counts, model ids, timestamps and folder names from local logs, never prompt or reply text. `swarm-view` reads transcripts locally and never writes to them. Screenshots in this repo come from synthetic `--demo` data.
+Everything runs on your machine. The dashboards bind `127.0.0.1`, reject foreign `Host` headers (DNS-rebinding guard), load nothing from CDNs and make no network requests, with one exception you have to turn on yourself: "Show remaining limits" in `usage-report` sends your local Claude Code and Codex logins to `api.anthropic.com` and `chatgpt.com` to read your limits. `usage-report` reads only token counts, model ids, timestamps and folder names from local logs, never prompt or reply text. `swarm-view` reads transcripts locally and never writes to them. `agentic-calis` runs `git push` to your own `origin`, only after you set `"push": true` for that project. Screenshots in this repo come from synthetic `--demo` data.
 
 ## More
 
